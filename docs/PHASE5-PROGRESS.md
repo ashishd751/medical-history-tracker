@@ -13,7 +13,7 @@ first unticked box is where work resumes.
 - [ ] **T2** Height-aware PDF pagination — prove or disprove, then fix only if proven
 - [x] **T3** Domain: manifest/data schemas, versions, path safety, merge planner, file name, upgrades
 - [x] **T4** Data: `backupRepository`, `replaceAll`/`mergeAll`, schema drift test, real-SQLite tests
-- [ ] **T5** Platform: `ZipArchiver` port + fake, `.zip` document picking, `FileStore` staging/swap
+- [x] **T5** Platform: `ZipArchiver` port + fake, `.zip` document picking, `FileStore` staging/swap
 - [ ] **T6** Backup service: staging, `data.json`, hashes, manifest, zip, share, `lastBackupAt`
 - [ ] **T7** Restore service: inspect, preview, Replace/Merge, atomic swap, rollback, round trip
 - [ ] **T8** UI: Home button, Backup screen, restore wizard, onboarding path, reminder card, strings
@@ -31,3 +31,4 @@ first unticked box is where work resumes.
 | T3   | `src/domain/backup/` (tables, format, manifest, paths, fileName, merge, summary) + 7 test files, **62 tests**: 14 rejected zip-slip shapes, newer format/schema refusal, v2→v3 `profile_excluded` upgrade, count mismatch, merge add/skip, foreign-key order, local-time file name. Gate: `typecheck` 0, `lint` 0, `deps:check` 212 modules 0 violations, `format:check` clean, `npm test` **61 suites / 525 tests**. |
 
 | T4 | `backupRepository` (`readAll`, `counts`, `schemaVersion`, `existingIds`, `replaceAll`, `mergeAll`) using `SELECT *` so column names flow through; `rebuildSearchIndex` now accepts a transaction so the rebuild happens inside the import transaction. `backupDrift.test.ts` (12 tests) fails if a migrated table/column is not in `BACKUP_TABLES`; `backup.test.ts` (8) proves the read/write round trip, FK rollback for Replace and Merge, and mid-word search after a restore; `backupVolume.test.ts` measured **5,000 records + 5,000 readings: write 697 ms in 62 statements, read 29 ms** (node:sqlite). Gate: `typecheck` 0, `lint` 0, `deps:check` 216 modules 0 violations, `format:check` clean, `npm test` **64 suites / 546 tests**. |
+| T5 | `src/platform/zipArchiver.ts` (list/create/extractAll/isEncrypted over `react-native-zip-archive`, `file://` → native path, AES-256 when a passphrase is given); `DocumentPicker.pickArchive` filtered to `application/zip` + `application/x-zip-compressed`; `FileStore.readText` and `moveDir` (destination must not exist) on both the Expo port and the memory fake. Tests: 6 for the fake archiver, 5 for the store additions. Gate: typecheck 0, lint 0, `deps:check` 219 modules 0 violations, **66 suites / 557 tests**. |

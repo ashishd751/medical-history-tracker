@@ -16,3 +16,11 @@ export {
 export { expoPdfPrinter, type PdfPageRequest, type PdfPrinter, type PdfResult } from './pdfPrinter';
 export { defaultPdfThumbnailer, type PdfPageImage, type PdfThumbnailer } from './pdfThumbnail';
 export type { PickedFile, PickOutcome } from './pickerTypes';
+export {
+  expoZipArchiver,
+  toNativePath,
+  type ZipArchiver,
+  type ZipCreateOptions,
+  type ZipEntry,
+  type ZipExtractOptions,
+} from './zipArchiver';

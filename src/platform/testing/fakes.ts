@@ -12,6 +12,7 @@ import type { ImageProcessor, ProcessedImage } from '../imageProcessor';
 import type { PdfPageRequest, PdfPrinter, PdfResult } from '../pdfPrinter';
 import type { PdfPageImage, PdfThumbnailer } from '../pdfThumbnail';
 import type { PickedFile, PickOutcome } from '../pickerTypes';
+import type { ZipArchiver, ZipCreateOptions, ZipEntry, ZipExtractOptions } from '../zipArchiver';
 
 /** A synthetic picked file; never a real one. */
 export function pickedFile(overrides: Partial<PickedFile> = {}): PickedFile {
@@ -53,18 +54,28 @@ export function createFakeImageLibraryPicker(
 
 export interface DocumentPickerFake extends DocumentPicker {
   readonly calls: () => number;
+  /** Calls to the zip picker specifically. */
+  readonly archiveCalls: () => number;
 }
 
 export function createFakeDocumentPicker(
   outcomes: readonly PickOutcome[] = [{ status: 'cancelled' }],
+  archiveOutcomes: readonly PickOutcome[] = [{ status: 'cancelled' }],
 ): DocumentPickerFake {
   let calls = 0;
+  let archiveCalls = 0;
   const next = queue(outcomes, { status: 'cancelled' });
+  const nextArchive = queue(archiveOutcomes, { status: 'cancelled' });
   return {
     calls: () => calls,
+    archiveCalls: () => archiveCalls,
     async pickDocuments() {
       calls += 1;
       return next();
+    },
+    async pickArchive() {
+      archiveCalls += 1;
+      return nextArchive();
     },
   };
 }
@@ -190,4 +201,116 @@ export function createFakeExportFiles(initialFiles: readonly string[] = []): Exp
     },
   };
   return fake;
+}
+
+interface FakeArchive {
+  readonly entries: Map<string, Uint8Array>;
+  encrypted: boolean;
+}
+
+/** `Record<string, string | Uint8Array>` → the bytes a zip would hold. */
+function toBytes(contents: string | Uint8Array): Uint8Array {
+  return typeof contents === 'string' ? new TextEncoder().encode(contents) : contents;
+}
+
+/**
+ * A `ZipArchiver` that keeps archives in memory (Phase 5, ADR-055).
+ *
+ * It can act as a recorder (nothing is read or written; calls are listed) or, when the caller wires
+ * `readSource`, `listSource` and `writeFile`, as a real archive over the test's in-memory file
+ * system — which is what the round-trip test needs.
+ */
+export interface ZipArchiverFake extends ZipArchiver {
+  /** Publishes an archive a restore test can pick. */
+  addArchive(
+    archiveUri: string,
+    entries: Record<string, string | Uint8Array>,
+    encrypted?: boolean,
+  ): void;
+  /** Entries the fake wrote when `create` ran. */
+  contentsOf(archiveUri: string): Map<string, Uint8Array> | null;
+  readonly created: { sourceDirectoryUri: string; archiveUri: string; password?: string }[];
+  readonly extracted: { archiveUri: string; destinationUri: string; password?: string }[];
+  /** Makes the next call of that kind reject, for failure injection. */
+  failNext(operation: 'create' | 'extractAll' | 'list', message?: string): void;
+  readonly listCalls: string[];
+  readSource?: (absoluteUri: string) => Uint8Array | null;
+  listSource?: (absoluteDirectoryUri: string) => readonly string[];
+  writeFile?: (absoluteUri: string, bytes: Uint8Array) => void;
+}
+
+export function createFakeZipArchiver(): ZipArchiverFake {
+  const archives = new Map<string, FakeArchive>();
+  const created: ZipArchiverFake['created'] = [];
+  const extracted: ZipArchiverFake['extracted'] = [];
+  const listCalls: string[] = [];
+  const failures = new Map<string, string>();
+
+  const takeFailure = (operation: string): string | null => {
+    const message = failures.get(operation);
+    if (message === undefined) return null;
+    failures.delete(operation);
+    return message;
+  };
+
+  return {
+    created,
+    extracted,
+    listCalls,
+
+    addArchive(archiveUri, entries, encrypted = false) {
+      const map = new Map<string, Uint8Array>();
+      for (const [path, contents] of Object.entries(entries)) map.set(path, toBytes(contents));
+      archives.set(archiveUri, { entries: map, encrypted });
+    },
+
+    contentsOf: (archiveUri) => archives.get(archiveUri)?.entries ?? null,
+
+    failNext(operation, message = `fake zip ${operation} failure`) {
+      failures.set(operation, message);
+    },
+
+    async list(archiveUri) {
+      listCalls.push(archiveUri);
+      const failure = takeFailure('list');
+      if (failure) throw new Error(failure);
+      const archive = archives.get(archiveUri);
+      if (!archive) throw new Error(`No such archive: ${archiveUri}`);
+      const entries: ZipEntry[] = [];
+      for (const [path, bytes] of archive.entries) {
+        entries.push({ path, bytes: bytes.length, directory: false, encrypted: archive.encrypted });
+      }
+      return entries;
+    },
+
+    async create(archiveUri, sourceDirectoryUri, options?: ZipCreateOptions) {
+      const failure = takeFailure('create');
+      if (failure) throw new Error(failure);
+      created.push({ archiveUri, sourceDirectoryUri, password: options?.password });
+
+      const entries = new Map<string, Uint8Array>();
+      const sources = this.listSource?.(sourceDirectoryUri) ?? [];
+      for (const uri of sources) {
+        const bytes = this.readSource?.(uri);
+        if (!bytes) continue;
+        entries.set(uri.slice(sourceDirectoryUri.length + 1), bytes);
+      }
+      archives.set(archiveUri, { entries, encrypted: Boolean(options?.password) });
+    },
+
+    async extractAll(archiveUri, destinationUri, options?: ZipExtractOptions) {
+      const failure = takeFailure('extractAll');
+      if (failure) throw new Error(failure);
+      extracted.push({ archiveUri, destinationUri, password: options?.password });
+      const archive = archives.get(archiveUri);
+      if (!archive) throw new Error(`No such archive: ${archiveUri}`);
+      for (const [path, bytes] of archive.entries) {
+        this.writeFile?.(`${destinationUri}/${path}`, bytes);
+      }
+    },
+
+    async isEncrypted(archiveUri) {
+      return archives.get(archiveUri)?.encrypted ?? false;
+    },
+  };
 }

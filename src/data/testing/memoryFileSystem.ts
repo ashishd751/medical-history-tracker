@@ -53,11 +53,30 @@ export function createMemoryFileSystem(seed: Record<string, string> = {}): Memor
       files.set(relPath, toBytes(text));
     },
 
+    readText(relPath) {
+      const contents = files.get(relPath);
+      if (!contents) throw new Error(`No such file: ${relPath}`);
+      return new TextDecoder().decode(contents);
+    },
+
     async move(fromRelPath, toRelPath) {
       const source = files.get(fromRelPath);
       if (!source) throw new Error(`No such file: ${fromRelPath}`);
       files.set(toRelPath, source);
       files.delete(fromRelPath);
+    },
+
+    async moveDir(fromRelDirPath, toRelDirPath) {
+      const moved = under(fromRelDirPath).filter((path) => path !== fromRelDirPath);
+      if (moved.length === 0) throw new Error(`No such directory: ${fromRelDirPath}`);
+      if (under(toRelDirPath).length > 0) throw new Error(`Destination exists: ${toRelDirPath}`);
+      for (const path of moved) {
+        const rest = path.slice(fromRelDirPath.length);
+        const contents = files.get(path);
+        if (!contents) continue;
+        files.set(`${toRelDirPath}${rest}`, contents);
+        files.delete(path);
+      }
     },
 
     remove(relPath) {

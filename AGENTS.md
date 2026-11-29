@@ -55,6 +55,10 @@ Run `npm run deps:check` after adding imports.
   desynchronise the search index. After a bulk write that bypasses triggers (Phase 5 backup import),
   call `rebuildSearchIndex(db)` from `src/data` (ADR-023).
 - All file I/O goes through `src/data/fileStore.ts` and returns `Result`.
+- **Backup coverage is part of every migration.** A new column must be added to
+  `src/domain/backup/tables.ts`; `backupDrift.test.ts` fails until it is, so a schema change cannot
+  silently drop data from backups (ADR-052). An older archive is upgraded through that same table's
+  `whenMissing` value, never by guessing.
 - Store **relative** attachment paths in SQLite, never absolute URIs.
 - Attachment work goes through `src/features/records/attachments/attachmentService.ts`: pick → stage
   in `staging/<draftId>/` → move on save → delete after commit. The startup sweeper reconciles files

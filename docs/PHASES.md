@@ -84,9 +84,18 @@ approval. Never start the next phase unprompted.
 
 ## Phase 5 — Backup and migration
 
-- [ ] Zip bundle with manifest + checksums
-- [ ] Import preview, Replace/Merge, atomic import
+- [x] Zip bundle with manifest + checksums
+      — one archive (`manifest.json`, `data.json` by SQL column name, `attachments/`, `thumbs/`), a
+      drift test that fails if a migrated column is not covered, versions negotiated rather than
+      guessed (ADR-052, ADR-053).
+- [x] Import preview, Replace/Merge, atomic import
+      — inspect (zip-slip whitelist, caps, Zod, `dataSha256`, per-file sha256) → preview → Replace in
+      one transaction with a directory swap and rollback, or Merge by id (ADR-054 to ADR-056).
+      Backups written before schema v3 are upgraded; newer ones are refused.
 - [ ] Round trip Android → iPhone → Android lossless; corrupted file rejected safely
+      — automated: full round trip through the services and eight refusal tests. **Not yet run on a
+      device**: T9 (passphrase), T10 (Maestro) and T11 (both-platform verification) are open; see
+      `docs/PHASE5-PROGRESS.md`.
 
 ## Phase 6 — Scan to fill (printed documents)
 

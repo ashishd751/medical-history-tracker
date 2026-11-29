@@ -3,13 +3,22 @@
 A private, offline medical-history app for one family. Everything stays on the device: no backend,
 no account, no analytics, no camera, no notifications.
 
-**Status:** Phase 4 (PDF export) built: the Export PDF screen on Home picks a person, a period and
-record types, chooses the columns (FR-10's six by default, thirteen available) and the sort order,
-shows a live count from the same predicate the PDF uses, and generates an A4 PDF that is renamed,
-handed to the share sheet and deleted at the next launch. Headers repeat on every page (the document
-is paginated explicitly, because iOS does not repeat `thead`), no row splits, and 1,000 records
-export to 72 pages in ~3 s on both platforms. See `docs/PHASE4-PROGRESS.md` for the task-by-task
-evidence and `docs/DECISIONS.md` (ADR-047 to ADR-051) for the design.
+**Status:** Phase 5 (backup and migration) built: Home's **Back up** button opens a screen that shows
+what the archive will contain and creates `medical-history-backup-YYYYMMDD-HHmm.zip`, which is handed
+to the share sheet and removed from the cache at the next launch. **Restore a backup** inspects a zip
+(entry-name safety, format/schema versions, Zod, `dataSha256`, per-file SHA-256), previews it, and
+either replaces everything in one transaction with a directory swap and rollback or merges the rows
+this phone is missing. On a new phone, onboarding offers "I already have a backup" and lands on Home
+with everything restored. Home also shows an in-app reminder when records exist and the last archive
+is missing or over 30 days old. Verified by automated tests only so far: the device checklist in
+`docs/PHASE5-PROGRESS.md` (T9 to T11) is still open. See `docs/DECISIONS.md` (ADR-052 to ADR-060).
+
+Phase 4 (PDF export) is complete: the Export PDF screen picks a person, a period and record types,
+chooses the columns (FR-10's six by default, thirteen available) and the sort order, shows a live
+count from the same predicate the PDF uses, and generates an A4 PDF that is renamed, handed to the
+share sheet and deleted at the next launch. Headers repeat on every page (the document is paginated
+explicitly, because iOS does not repeat `thead`), no row splits, and 1,000 records export to 72 pages
+in ~3 s on both platforms. See `docs/PHASE4-PROGRESS.md` for the task-by-task evidence.
 
 Phase 3 (profile and measurements) is complete: the profile is derived from the newest measurement of
 each kind, a "Profile updated" sheet with Undo follows every save, a recorded blood type is only

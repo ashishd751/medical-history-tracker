@@ -131,3 +131,13 @@ Four traps, all found by running it:
 
 The generated file is in `cache/exports/` on both platforms; section 7c of `docs/TESTING.md` has the
 commands to pull and inspect it.
+
+## Backup and restore (Phase 5)
+
+No flow exists yet (T10 is open). What _can_ be automated, once written: Home -> Back up -> the
+summary counts -> Create backup -> the share sheet appears for `medical-history-backup-*.zip` ->
+cancel it -> "Last backup created" on the screen.
+
+What cannot: the system document picker. On iOS the modal belongs to the Files app and on Android to
+DocumentsUI, so no element of the restore wizard is reachable to `tapOn` while it is open. The
+restore path is therefore a manual step (docs/TESTING.md section 13).

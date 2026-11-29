@@ -13,7 +13,7 @@
  * not stop the app from opening.
  */
 import { logger } from '@/lib/logger';
-import type { ExportFiles } from '@/platform';
+import type { BackupFiles, ExportFiles } from '@/platform';
 
 export interface ExportCleanupDeps {
   readonly files: ExportFiles;
@@ -26,6 +26,28 @@ export async function clearPreviousExportsAtStartup(deps: ExportCleanupDeps): Pr
     return removed;
   } catch (error) {
     logger.warn('The export cleanup failed', { error: String(error) });
+    return 0;
+  }
+}
+
+export interface ArchiveCleanupDeps {
+  readonly backups: BackupFiles;
+}
+
+/**
+ * Removing generated backup archives at launch (Phase 5, ADR-057).
+ *
+ * An archive is a complete copy of the family's medical history sitting in the cache. The user's own
+ * copy left through the share sheet; this one is a leftover and must not outlive the session that
+ * wrote it. Never throws, like the export pass beside it.
+ */
+export async function clearGeneratedArchivesAtStartup(deps: ArchiveCleanupDeps): Promise<number> {
+  try {
+    const removed = await deps.backups.clearPrevious();
+    if (removed > 0) logger.info('Removed generated backup archives', { files: removed });
+    return removed;
+  } catch (error) {
+    logger.warn('The backup archive cleanup failed', { error: String(error) });
     return 0;
   }
 }

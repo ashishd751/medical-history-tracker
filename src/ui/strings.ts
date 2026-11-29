@@ -431,6 +431,8 @@ export const strings = {
     importInvalid: 'That backup file could not be read. Nothing was changed.',
     backupChecksum: 'The backup file is damaged or incomplete. Nothing was changed.',
     backupFailed: 'The backup could not be created. Please try again.',
+    backupLocked: 'This backup is protected by a password.',
+    backupPassphrase: 'That password does not open this backup. Nothing was changed.',
     storageFull: 'There is not enough free space. Free up some space and try again.',
     exportFailed: 'The PDF could not be created. Please try again.',
   },

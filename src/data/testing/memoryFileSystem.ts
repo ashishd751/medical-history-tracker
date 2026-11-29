@@ -32,7 +32,9 @@ export function createMemoryFileSystem(seed: Record<string, string> = {}): Memor
   for (const [path, contents] of Object.entries(seed)) files.set(path, toBytes(contents));
 
   const under = (prefix: string): string[] =>
-    [...files.keys()].filter((path) => path === prefix || path.startsWith(`${prefix}/`));
+    prefix === ''
+      ? [...files.keys()]
+      : [...files.keys()].filter((path) => path === prefix || path.startsWith(`${prefix}/`));
 
   const port: MemoryFileSystem = {
     documentsUri: MEMORY_DOCUMENTS_URI,
@@ -102,8 +104,12 @@ export function createMemoryFileSystem(seed: Record<string, string> = {}): Memor
 
     listDirs(relDirPath): string[] {
       const names = new Set<string>();
+      // The documents directory itself is the empty prefix; `listDirs('')` is how a caller asks
+      // "which top-level folders exist?", which the restore's directory swap depends on.
+      const prefix = relDirPath === '' ? '' : `${relDirPath}/`;
       for (const path of under(relDirPath)) {
-        const rest = path.slice(relDirPath.length + 1);
+        if (path === relDirPath || !path.startsWith(prefix)) continue;
+        const rest = path.slice(prefix.length);
         const slash = rest.indexOf('/');
         if (slash > 0) names.add(rest.slice(0, slash));
       }

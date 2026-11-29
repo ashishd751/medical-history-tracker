@@ -32,6 +32,9 @@ import type { RepositoryDeps } from './deps';
 /** Rows per INSERT. 200 × 15 columns stays far below SQLite's variable limit. */
 const INSERT_CHUNK_ROWS = 200;
 
+/** What a 400 px JPEG thumbnail typically weighs; only used for the size estimate. */
+const THUMB_ESTIMATE_BYTES = 40_000;
+
 export interface BackupRepository {
   /** Every backed-up row, keyed by table name, using SQL column names. Deterministic order. */
   readAll(): BackupRows;
@@ -39,6 +42,8 @@ export interface BackupRepository {
   counts(): Record<string, number>;
   /** The `user_version` of the open database — the archive's `schemaVersion`. */
   schemaVersion(): number;
+  /** Approximate archive contents for the Backup screen: files plus originals and thumbnails. */
+  footprint(): { readonly files: number; readonly bytes: number };
   /** Primary keys present on this phone, per table, for merge planning. */
   existingIds(): Record<string, Set<string>>;
   /** Deletes everything and inserts `rows` in one transaction, then rebuilds the search index. */
@@ -141,6 +146,22 @@ export function createBackupRepository(db: AppDatabase, _deps: RepositoryDeps): 
     schemaVersion() {
       const result = db.get<{ user_version: number }>(sql.raw('PRAGMA user_version'));
       return result ? Number(result.user_version) : 0;
+    },
+
+    footprint() {
+      // Only the attachment table has files. A thumbnail's bytes are not stored in a column, so a
+      // flat per-thumbnail estimate keeps the preview honest to within a few hundred kilobytes.
+      const originals = db.get<{ files: number; bytes: number }>(
+        sql.raw('SELECT COUNT(*) AS files, COALESCE(SUM(bytes), 0) AS bytes FROM "attachment"'),
+      );
+      const thumbs = db.get<{ files: number }>(
+        sql.raw('SELECT COUNT(*) AS files FROM "attachment" WHERE thumb_rel_path IS NOT NULL'),
+      );
+      const thumbCount = Number(thumbs?.files ?? 0);
+      return {
+        files: Number(originals?.files ?? 0) + thumbCount,
+        bytes: Number(originals?.bytes ?? 0) + thumbCount * THUMB_ESTIMATE_BYTES,
+      };
     },
 
     existingIds() {

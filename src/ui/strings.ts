@@ -430,6 +430,8 @@ export const strings = {
     permissionDenied: 'Permission was denied. You can change this in system settings.',
     importInvalid: 'That backup file could not be read. Nothing was changed.',
     backupChecksum: 'The backup file is damaged or incomplete. Nothing was changed.',
+    backupFailed: 'The backup could not be created. Please try again.',
+    storageFull: 'There is not enough free space. Free up some space and try again.',
     exportFailed: 'The PDF could not be created. Please try again.',
   },
 } as const;

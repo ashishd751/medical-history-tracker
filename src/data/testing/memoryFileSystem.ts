@@ -59,6 +59,12 @@ export function createMemoryFileSystem(seed: Record<string, string> = {}): Memor
       return new TextDecoder().decode(contents);
     },
 
+    async copyWithin(fromRelPath, toRelPath) {
+      const source = files.get(fromRelPath);
+      if (!source) throw new Error(`No such file: ${fromRelPath}`);
+      files.set(toRelPath, source.slice());
+    },
+
     async move(fromRelPath, toRelPath) {
       const source = files.get(fromRelPath);
       if (!source) throw new Error(`No such file: ${fromRelPath}`);

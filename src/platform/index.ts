@@ -3,6 +3,7 @@
  * `./testing`). Features depend on the interfaces; only the app's wiring and the feature's
  * dependency module import the Expo implementations.
  */
+export { type BackupFiles, BACKUPS_DIR, expoBackupFiles } from './backupFiles';
 export { type DocumentPicker, expoDocumentPicker } from './documentPicker';
 export { expoExportFiles, type ExportFiles, EXPORTS_DIR } from './exportFiles';
 export { expoFileSharer, type FileSharer } from './fileSharer';

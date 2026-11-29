@@ -25,6 +25,34 @@ describe('FileStore.readText', () => {
   });
 });
 
+describe('FileStore.copy', () => {
+  it('copies a stored file, keeping the original, and reports bytes and hash', async () => {
+    const port = createMemoryFileSystem();
+    port.seed('attachments/p1/r1/a1.jpg', 'image-bytes');
+    const store = createFileStore(port);
+
+    const copied = await store.copy(
+      'attachments/p1/r1/a1.jpg',
+      'staging/b1/attachments/p1/r1/a1.jpg',
+    );
+    expect(copied.ok).toBe(true);
+    if (!copied.ok) return;
+    expect(copied.value.bytes).toBe('image-bytes'.length);
+    expect(copied.value.sha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(port.paths()).toEqual([
+      'attachments/p1/r1/a1.jpg',
+      'staging/b1/attachments/p1/r1/a1.jpg',
+    ]);
+  });
+
+  it('fails with a Result when the source is missing', async () => {
+    const store = createFileStore(createMemoryFileSystem());
+    const copied = await store.copy('attachments/none.jpg', 'staging/b1/attachments/none.jpg');
+    expect(copied.ok).toBe(false);
+    if (!copied.ok) expect(copied.error.code).toBe('FILE_WRITE_FAILED');
+  });
+});
+
 describe('FileStore.moveDir', () => {
   it('moves every file of a directory tree and leaves nothing behind', async () => {
     const port = createMemoryFileSystem();

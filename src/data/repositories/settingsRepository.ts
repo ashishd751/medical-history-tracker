@@ -39,6 +39,8 @@ export const SETTING_KEYS = {
   recordDraft: 'draft.record',
   /** The export screen's column selection, sort order and last filters (Phase 4, ADR-050). */
   exportPreferences: 'settings.exportPreferences',
+  /** When the last backup archive was created, or absent (Phase 5, ADR-058). */
+  lastBackupAt: 'settings.lastBackupAt',
 } as const;
 
 /** A draft larger than this is dropped rather than written: one form cannot bloat the database. */
@@ -50,6 +52,13 @@ export interface AppSettings {
   readonly activePersonId: string | null;
   /** Timestamp of the moment onboarding completed, or null while it is still pending. */
   readonly onboardedAt: number | null;
+  /**
+   * When the last backup archive was created, or null when there has never been one.
+   *
+   * Deliberately named for what it is: the share sheet reports nothing when it closes, so this is
+   * the moment the archive was written and handed over — not a promise that it was saved (ADR-058).
+   */
+  readonly lastBackupAt: number | null;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -57,6 +66,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   bmiPreset: DEFAULT_BMI_PRESET,
   activePersonId: null,
   onboardedAt: null,
+  lastBackupAt: null,
 };
 
 export interface SettingsRepository {
@@ -169,6 +179,12 @@ export function createSettingsRepository(db: AppDatabase): SettingsRepository {
         DEFAULT_SETTINGS.onboardedAt,
         SETTING_KEYS.onboardedAt,
       ),
+      lastBackupAt: readJson(
+        stored.get(SETTING_KEYS.lastBackupAt),
+        timestampSchema.nullable(),
+        DEFAULT_SETTINGS.lastBackupAt,
+        SETTING_KEYS.lastBackupAt,
+      ),
     };
   };
 
@@ -230,6 +246,12 @@ export function createSettingsRepository(db: AppDatabase): SettingsRepository {
       }
       if (patch.onboardedAt !== undefined) {
         entries.push({ key: SETTING_KEYS.onboardedAt, value: JSON.stringify(patch.onboardedAt) });
+      }
+      if (patch.lastBackupAt !== undefined) {
+        entries.push({
+          key: SETTING_KEYS.lastBackupAt,
+          value: JSON.stringify(patch.lastBackupAt),
+        });
       }
 
       const written = write(entries);

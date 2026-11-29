@@ -4,6 +4,7 @@
  * They are plain objects with recorded interactions, so a service or a component test never loads
  * a native module and never needs a device. Only tests import this module.
  */
+import type { BackupFiles } from '../backupFiles';
 import type { DocumentPicker } from '../documentPicker';
 import type { ExportFiles } from '../exportFiles';
 import type { FileSharer } from '../fileSharer';
@@ -207,7 +208,6 @@ interface FakeArchive {
   readonly entries: Map<string, Uint8Array>;
   encrypted: boolean;
 }
-
 /** `Record<string, string | Uint8Array>` → the bytes a zip would hold. */
 function toBytes(contents: string | Uint8Array): Uint8Array {
   return typeof contents === 'string' ? new TextEncoder().encode(contents) : contents;
@@ -313,4 +313,26 @@ export function createFakeZipArchiver(): ZipArchiverFake {
       return archives.get(archiveUri)?.encrypted ?? false;
     },
   };
+}
+
+export interface BackupFilesFake extends BackupFiles {
+  /** File names currently in the fake cache folder. */
+  readonly files: string[];
+  /** Total files removed by every `clearPrevious` call. */
+  cleared: number;
+}
+
+export function createFakeBackupFiles(initialFiles: readonly string[] = []): BackupFilesFake {
+  const fake: BackupFilesFake = {
+    files: [...initialFiles],
+    cleared: 0,
+    directoryUri: () => 'file:///fake/cache/backups',
+    async clearPrevious() {
+      const removed = fake.files.length;
+      fake.files.length = 0;
+      fake.cleared += removed;
+      return removed;
+    },
+  };
+  return fake;
 }

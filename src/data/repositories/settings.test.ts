@@ -13,6 +13,7 @@ describe('settingsRepository', () => {
       bmiPreset: 'asian',
       activePersonId: null,
       onboardedAt: null,
+      lastBackupAt: null,
     });
     expect(fixture.repos.settings.isOnboarded()).toBe(false);
     fixture.close();
@@ -25,6 +26,7 @@ describe('settingsRepository', () => {
       bmiPreset: 'who',
       activePersonId: fixture.personId,
       onboardedAt: 1_760_000_000_000,
+      lastBackupAt: 1_765_000_000_000,
     });
 
     expect(updated.ok).toBe(true);
@@ -33,6 +35,7 @@ describe('settingsRepository', () => {
       bmiPreset: 'who',
       activePersonId: fixture.personId,
       onboardedAt: 1_760_000_000_000,
+      lastBackupAt: 1_765_000_000_000,
     });
     expect(fixture.repos.settings.isOnboarded()).toBe(true);
 

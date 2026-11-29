@@ -11,7 +11,7 @@ first unticked box is where work resumes.
 - [x] **T0** Branch, progress file, baseline gate
 - [ ] **T1** Phase 4 closing checks (portrait, sort flip, filters, imperial, appearance, regression)
 - [ ] **T2** Height-aware PDF pagination — prove or disprove, then fix only if proven
-- [ ] **T3** Domain: manifest/data schemas, versions, path safety, merge planner, file name, upgrades
+- [x] **T3** Domain: manifest/data schemas, versions, path safety, merge planner, file name, upgrades
 - [ ] **T4** Data: `backupRepository`, `replaceAll`/`mergeAll`, schema drift test, real-SQLite tests
 - [ ] **T5** Platform: `ZipArchiver` port + fake, `.zip` document picking, `FileStore` staging/swap
 - [ ] **T6** Backup service: staging, `data.json`, hashes, manifest, zip, share, `lastBackupAt`
@@ -25,6 +25,7 @@ first unticked box is where work resumes.
 
 ## Evidence log
 
-| Task | Evidence                                                                                                                                                                                                                                         |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| T0   | Branch `feat/phase-5-backup` from `main` (`4207b21`). Baseline gate on the Phase 4 head: `typecheck` exit 0, `test` 54 suites / **463** tests passing (handoff said 460), `lint` 0, `deps:check` 197 modules 0 violations, `format:check` clean. |
+| Task | Evidence                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| T0   | Branch `feat/phase-5-backup` from `main` (`4207b21`). Baseline gate on the Phase 4 head: `typecheck` exit 0, `test` 54 suites / **463** tests passing (handoff said 460), `lint` 0, `deps:check` 197 modules 0 violations, `format:check` clean.                                                                                                                                                                      |
+| T3   | `src/domain/backup/` (tables, format, manifest, paths, fileName, merge, summary) + 7 test files, **62 tests**: 14 rejected zip-slip shapes, newer format/schema refusal, v2→v3 `profile_excluded` upgrade, count mismatch, merge add/skip, foreign-key order, local-time file name. Gate: `typecheck` 0, `lint` 0, `deps:check` 212 modules 0 violations, `format:check` clean, `npm test` **61 suites / 525 tests**. |

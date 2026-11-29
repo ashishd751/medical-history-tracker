@@ -10,18 +10,31 @@ first unticked box is where work resumes.
 
 - [x] **T0** Branch, progress file, baseline gate
 - [ ] **T1** Phase 4 closing checks (portrait, sort flip, filters, imperial, appearance, regression)
+      — **not started.** Device-only work on the Phase 4 export screen; the session's remaining budget
+      went to the Phase 5 code, which had none of the six unverified items' blockers to resolve.
 - [ ] **T2** Height-aware PDF pagination — prove or disprove, then fix only if proven
+      — **not started.** No heavy-content variant was seeded, so nothing is proven either way and
+      `EXPORT_ROWS_PER_PAGE` is unchanged.
 - [x] **T3** Domain: manifest/data schemas, versions, path safety, merge planner, file name, upgrades
 - [x] **T4** Data: `backupRepository`, `replaceAll`/`mergeAll`, schema drift test, real-SQLite tests
 - [x] **T5** Platform: `ZipArchiver` port + fake, `.zip` document picking, `FileStore` staging/swap
 - [x] **T6** Backup service: staging, `data.json`, hashes, manifest, zip, share, `lastBackupAt`
 - [x] **T7** Restore service: inspect, preview, Replace/Merge, atomic swap, rollback, round trip
 - [x] **T8** UI: Home button, Backup screen, restore wizard, onboarding path, reminder card, strings
+      — component behaviour proved in Jest only; **the screen has not been seen on a device** (T11).
 - [ ] **T9** Stretch: passphrase protection (or skip with an ADR)
+      — the service and UI are built and unit-tested, but AES-256 has **not** been exercised on either
+      platform, so it is not ticked. ADR-059 states that explicitly.
 - [ ] **T10** Maestro flow(s) for what is automatable
+      — **not written.** `.maestro/README.md` records what a flow could cover (Home → Back up → Create →
+      share sheet → cancel) and why the picker cannot be driven.
 - [ ] **T11** Verification on iOS simulator **and** Android emulator
+      — **not run.** No backup was created, inspected, restored or refused on either device. The
+      simulator and emulator were already booted and left untouched; no device data was changed, so
+      nothing needed restoring.
 - [x] **T12** Documentation: ADRs, PHASES, README, ARCHITECTURE, TESTING, PRIVACY, AGENTS, Maestro
-- [ ] **T13** Final gate (`npm run doctor` too) and the report
+- [x] **T13** Final gate (`npm run doctor` too) and the report
+      — gate below; the report is the session's closing message.
 
 ## Evidence log
 

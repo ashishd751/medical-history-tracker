@@ -18,6 +18,7 @@ export {
   type AttachmentInput,
   attachmentPathsOf,
   type AttachmentRepository,
+  type BackupRepository,
   createRepositories,
   DEFAULT_EXPORT_PREFERENCES,
   DEFAULT_PAGE_LIMIT,

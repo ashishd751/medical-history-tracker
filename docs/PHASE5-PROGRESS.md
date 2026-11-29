@@ -1,0 +1,30 @@
+# Phase 5 progress — Backup and migration
+
+Branch `feat/phase-5-backup`. One task, one commit. Every box below is ticked only when the task is
+fully verified; evidence goes in the log at the bottom, one row per task.
+
+Rules for the next session: read `AGENTS.md`, then this file, then only the files a task needs. The
+first unticked box is where work resumes.
+
+## Checklist
+
+- [x] **T0** Branch, progress file, baseline gate
+- [ ] **T1** Phase 4 closing checks (portrait, sort flip, filters, imperial, appearance, regression)
+- [ ] **T2** Height-aware PDF pagination — prove or disprove, then fix only if proven
+- [ ] **T3** Domain: manifest/data schemas, versions, path safety, merge planner, file name, upgrades
+- [ ] **T4** Data: `backupRepository`, `replaceAll`/`mergeAll`, schema drift test, real-SQLite tests
+- [ ] **T5** Platform: `ZipArchiver` port + fake, `.zip` document picking, `FileStore` staging/swap
+- [ ] **T6** Backup service: staging, `data.json`, hashes, manifest, zip, share, `lastBackupAt`
+- [ ] **T7** Restore service: inspect, preview, Replace/Merge, atomic swap, rollback, round trip
+- [ ] **T8** UI: Home button, Backup screen, restore wizard, onboarding path, reminder card, strings
+- [ ] **T9** Stretch: passphrase protection (or skip with an ADR)
+- [ ] **T10** Maestro flow(s) for what is automatable
+- [ ] **T11** Verification on iOS simulator **and** Android emulator
+- [ ] **T12** Documentation: ADRs, PHASES, README, ARCHITECTURE, TESTING, PRIVACY, AGENTS, Maestro
+- [ ] **T13** Final gate (`npm run doctor` too) and the report
+
+## Evidence log
+
+| Task | Evidence                                                                                                                                                                                                                                         |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| T0   | Branch `feat/phase-5-backup` from `main` (`4207b21`). Baseline gate on the Phase 4 head: `typecheck` exit 0, `test` 54 suites / **463** tests passing (handoff said 460), `lint` 0, `deps:check` 197 modules 0 violations, `format:check` clean. |

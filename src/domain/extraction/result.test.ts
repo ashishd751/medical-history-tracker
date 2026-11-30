@@ -42,19 +42,21 @@ describe('the extraction schema', () => {
   });
 
   it('refuses a confidence outside 0..1 and a status it does not know', () => {
-    const badConfidence = { ...result.medications[0].name, confidence: 1.5 };
+    const medication = result.medications[0];
+    if (!medication) throw new Error('fixture is missing its medication');
+    const badConfidence = { ...medication.name, confidence: 1.5 };
     expect(
       parseExtractionResult(
         JSON.stringify({
           ...result,
-          medications: [{ ...result.medications[0], name: badConfidence }],
+          medications: [{ ...medication, name: badConfidence }],
         }),
       ),
     ).toBeNull();
-    const badStatus = { ...result.medications[0].name, status: 'maybe' };
+    const badStatus = { ...medication.name, status: 'maybe' };
     expect(
       parseExtractionResult(
-        JSON.stringify({ ...result, medications: [{ ...result.medications[0], name: badStatus }] }),
+        JSON.stringify({ ...result, medications: [{ ...medication, name: badStatus }] }),
       ),
     ).toBeNull();
   });

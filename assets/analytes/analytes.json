@@ -1,0 +1,408 @@
+{
+  "version": 1,
+  "note": "Hand-curated dictionary of common printed-lab analytes: canonical name, canonical unit and synonyms only. Deliberately no reference ranges: a reading's flag is derived from the range printed on the document, never from a bundled normal range that would not match the family's laboratory. Synthetic data; no patient values.",
+  "analytes": [
+    {
+      "id": "hemoglobin",
+      "name": "Hemoglobin",
+      "unit": "g/dL",
+      "aliases": ["hb", "hgb", "haemoglobin", "haemoglobin hb"]
+    },
+    {
+      "id": "hematocrit",
+      "name": "Hematocrit",
+      "unit": "%",
+      "aliases": ["hct", "pcv", "packed cell volume", "haematocrit"]
+    },
+    {
+      "id": "rbc",
+      "name": "Red blood cells",
+      "unit": "10^6/µL",
+      "aliases": ["rbc", "red blood cell count", "rbc count", "erythrocyte count"]
+    },
+    {
+      "id": "wbc",
+      "name": "White blood cells",
+      "unit": "10^3/µL",
+      "aliases": [
+        "wbc",
+        "tlc",
+        "total leucocyte count",
+        "total leukocyte count",
+        "white blood cell count"
+      ]
+    },
+    {
+      "id": "platelets",
+      "name": "Platelets",
+      "unit": "10^3/µL",
+      "aliases": ["platelet count", "platelets", "plt", "thrombocytes"]
+    },
+    { "id": "mcv", "name": "MCV", "unit": "fL", "aliases": ["mcv", "mean corpuscular volume"] },
+    {
+      "id": "mch",
+      "name": "MCH",
+      "unit": "pg",
+      "aliases": ["mch", "mean corpuscular haemoglobin", "mean corpuscular hemoglobin"]
+    },
+    {
+      "id": "mchc",
+      "name": "MCHC",
+      "unit": "g/dL",
+      "aliases": ["mchc", "mean corpuscular haemoglobin concentration"]
+    },
+    { "id": "rdw", "name": "RDW", "unit": "%", "aliases": ["rdw", "red cell distribution width"] },
+    {
+      "id": "neutrophils",
+      "name": "Neutrophils",
+      "unit": "%",
+      "aliases": ["neutrophils", "neutrophil", "neut"]
+    },
+    {
+      "id": "lymphocytes",
+      "name": "Lymphocytes",
+      "unit": "%",
+      "aliases": ["lymphocytes", "lymphocyte", "lymph"]
+    },
+    {
+      "id": "monocytes",
+      "name": "Monocytes",
+      "unit": "%",
+      "aliases": ["monocytes", "monocyte", "mono"]
+    },
+    {
+      "id": "eosinophils",
+      "name": "Eosinophils",
+      "unit": "%",
+      "aliases": ["eosinophils", "eosinophil", "eos"]
+    },
+    {
+      "id": "basophils",
+      "name": "Basophils",
+      "unit": "%",
+      "aliases": ["basophils", "basophil", "baso"]
+    },
+    {
+      "id": "esr",
+      "name": "ESR",
+      "unit": "mm/hr",
+      "aliases": ["esr", "erythrocyte sedimentation rate"]
+    },
+    {
+      "id": "total-cholesterol",
+      "name": "Total cholesterol",
+      "unit": "mg/dL",
+      "aliases": ["total cholesterol", "cholesterol total", "serum cholesterol", "cholesterol"]
+    },
+    {
+      "id": "ldl",
+      "name": "LDL cholesterol",
+      "unit": "mg/dL",
+      "aliases": ["ldl", "ldl cholesterol", "ldl-c", "ldl direct"]
+    },
+    {
+      "id": "hdl",
+      "name": "HDL cholesterol",
+      "unit": "mg/dL",
+      "aliases": ["hdl", "hdl cholesterol", "hdl-c"]
+    },
+    {
+      "id": "triglycerides",
+      "name": "Triglycerides",
+      "unit": "mg/dL",
+      "aliases": ["triglycerides", "triglyceride", "tg"]
+    },
+    {
+      "id": "vldl",
+      "name": "VLDL cholesterol",
+      "unit": "mg/dL",
+      "aliases": ["vldl", "vldl cholesterol"]
+    },
+    {
+      "id": "non-hdl",
+      "name": "Non-HDL cholesterol",
+      "unit": "mg/dL",
+      "aliases": ["non hdl", "non-hdl", "non hdl cholesterol"]
+    },
+    {
+      "id": "apolipoprotein-b",
+      "name": "Apolipoprotein B",
+      "unit": "mg/dL",
+      "aliases": ["apolipoprotein b", "apo b", "apob"]
+    },
+    {
+      "id": "lipoprotein-a",
+      "name": "Lipoprotein (a)",
+      "unit": "mg/dL",
+      "aliases": ["lipoprotein a", "lp(a)", "lpa"]
+    },
+    {
+      "id": "alt",
+      "name": "ALT (SGPT)",
+      "unit": "U/L",
+      "aliases": ["alt", "sgpt", "alt sgpt", "sgpt alt", "alanine transaminase"]
+    },
+    {
+      "id": "ast",
+      "name": "AST (SGOT)",
+      "unit": "U/L",
+      "aliases": ["ast", "sgot", "ast sgot", "sgot ast", "aspartate transaminase"]
+    },
+    {
+      "id": "alp",
+      "name": "Alkaline phosphatase",
+      "unit": "U/L",
+      "aliases": ["alp", "alkaline phosphatase", "s. alkaline phosphatase"]
+    },
+    {
+      "id": "ggt",
+      "name": "GGT",
+      "unit": "U/L",
+      "aliases": ["ggt", "gamma gt", "gamma glutamyl transferase", "ggtp"]
+    },
+    {
+      "id": "total-bilirubin",
+      "name": "Total bilirubin",
+      "unit": "mg/dL",
+      "aliases": ["total bilirubin", "bilirubin total", "bilirubin total direct", "bilirubin"]
+    },
+    {
+      "id": "direct-bilirubin",
+      "name": "Direct bilirubin",
+      "unit": "mg/dL",
+      "aliases": ["direct bilirubin", "bilirubin direct", "conjugated bilirubin"]
+    },
+    { "id": "albumin", "name": "Albumin", "unit": "g/dL", "aliases": ["albumin", "serum albumin"] },
+    {
+      "id": "total-protein",
+      "name": "Total protein",
+      "unit": "g/dL",
+      "aliases": ["total protein", "serum total protein", "proteins total"]
+    },
+    {
+      "id": "creatinine",
+      "name": "Creatinine",
+      "unit": "mg/dL",
+      "aliases": ["creatinine", "serum creatinine", "s. creatinine"]
+    },
+    {
+      "id": "urea",
+      "name": "Urea",
+      "unit": "mg/dL",
+      "aliases": ["urea", "blood urea", "serum urea"]
+    },
+    {
+      "id": "bun",
+      "name": "Blood urea nitrogen",
+      "unit": "mg/dL",
+      "aliases": ["bun", "blood urea nitrogen"]
+    },
+    {
+      "id": "uric-acid",
+      "name": "Uric acid",
+      "unit": "mg/dL",
+      "aliases": ["uric acid", "serum uric acid"]
+    },
+    {
+      "id": "egfr",
+      "name": "eGFR",
+      "unit": "mL/min/1.73m2",
+      "aliases": ["egfr", "gfr", "estimated gfr"]
+    },
+    {
+      "id": "sodium",
+      "name": "Sodium",
+      "unit": "mmol/L",
+      "aliases": ["sodium", "na", "s. sodium"]
+    },
+    {
+      "id": "potassium",
+      "name": "Potassium",
+      "unit": "mmol/L",
+      "aliases": ["potassium", "k", "s. potassium"]
+    },
+    { "id": "chloride", "name": "Chloride", "unit": "mmol/L", "aliases": ["chloride", "cl"] },
+    {
+      "id": "bicarbonate",
+      "name": "Bicarbonate",
+      "unit": "mmol/L",
+      "aliases": ["bicarbonate", "hco3", "total co2"]
+    },
+    {
+      "id": "calcium",
+      "name": "Calcium",
+      "unit": "mg/dL",
+      "aliases": ["calcium", "serum calcium", "ca"]
+    },
+    {
+      "id": "phosphorus",
+      "name": "Phosphorus",
+      "unit": "mg/dL",
+      "aliases": ["phosphorus", "phosphate", "inorganic phosphorus"]
+    },
+    {
+      "id": "magnesium",
+      "name": "Magnesium",
+      "unit": "mg/dL",
+      "aliases": ["magnesium", "serum magnesium"]
+    },
+    {
+      "id": "tsh",
+      "name": "TSH",
+      "unit": "mIU/L",
+      "aliases": ["tsh", "thyroid stimulating hormone", "thyrotropin"]
+    },
+    {
+      "id": "t3",
+      "name": "T3",
+      "unit": "ng/dL",
+      "aliases": ["t3", "triiodothyronine", "total t3"]
+    },
+    { "id": "t4", "name": "T4", "unit": "µg/dL", "aliases": ["t4", "thyroxine", "total t4"] },
+    { "id": "free-t3", "name": "Free T3", "unit": "pg/mL", "aliases": ["free t3", "ft3", "ft 3"] },
+    { "id": "free-t4", "name": "Free T4", "unit": "ng/dL", "aliases": ["free t4", "ft4", "ft 4"] },
+    {
+      "id": "fasting-glucose",
+      "name": "Fasting glucose",
+      "unit": "mg/dL",
+      "aliases": [
+        "fasting glucose",
+        "fasting blood sugar",
+        "fbs",
+        "glucose fasting",
+        "fbg",
+        "fasting plasma glucose"
+      ]
+    },
+    {
+      "id": "pp-glucose",
+      "name": "Post-prandial glucose",
+      "unit": "mg/dL",
+      "aliases": [
+        "post prandial glucose",
+        "postprandial glucose",
+        "ppbs",
+        "pp glucose",
+        "2 hour post prandial"
+      ]
+    },
+    {
+      "id": "random-glucose",
+      "name": "Random glucose",
+      "unit": "mg/dL",
+      "aliases": ["random glucose", "random blood sugar", "rbs", "blood sugar random"]
+    },
+    {
+      "id": "glucose",
+      "name": "Glucose",
+      "unit": "mg/dL",
+      "aliases": ["glucose", "blood glucose", "blood sugar", "sugar"]
+    },
+    {
+      "id": "hba1c",
+      "name": "HbA1c",
+      "unit": "%",
+      "aliases": [
+        "hba1c",
+        "hb a1c",
+        "glycated haemoglobin",
+        "glycated hemoglobin",
+        "glycosylated hemoglobin",
+        "a1c"
+      ]
+    },
+    {
+      "id": "insulin",
+      "name": "Insulin",
+      "unit": "µIU/mL",
+      "aliases": ["insulin", "fasting insulin"]
+    },
+    {
+      "id": "vitamin-d",
+      "name": "Vitamin D (25-OH)",
+      "unit": "ng/mL",
+      "aliases": [
+        "vitamin d",
+        "25 oh vitamin d",
+        "25 hydroxy vitamin d",
+        "vit d",
+        "vitamin d 25 hydroxy",
+        "25 oh d"
+      ]
+    },
+    {
+      "id": "vitamin-b12",
+      "name": "Vitamin B12",
+      "unit": "pg/mL",
+      "aliases": ["vitamin b12", "vit b12", "b12", "cyanocobalamin"]
+    },
+    {
+      "id": "folate",
+      "name": "Folate",
+      "unit": "ng/mL",
+      "aliases": ["folate", "folic acid", "serum folate"]
+    },
+    {
+      "id": "ferritin",
+      "name": "Ferritin",
+      "unit": "ng/mL",
+      "aliases": ["ferritin", "serum ferritin"]
+    },
+    { "id": "iron", "name": "Iron", "unit": "µg/dL", "aliases": ["iron", "serum iron"] },
+    {
+      "id": "tibc",
+      "name": "TIBC",
+      "unit": "µg/dL",
+      "aliases": ["tibc", "total iron binding capacity"]
+    },
+    {
+      "id": "crp",
+      "name": "CRP",
+      "unit": "mg/L",
+      "aliases": ["crp", "c reactive protein", "c-reactive protein"]
+    },
+    {
+      "id": "hs-crp",
+      "name": "hs-CRP",
+      "unit": "mg/L",
+      "aliases": ["hs crp", "hs-crp", "high sensitivity crp"]
+    },
+    {
+      "id": "psa",
+      "name": "PSA",
+      "unit": "ng/mL",
+      "aliases": ["psa", "prostate specific antigen"]
+    },
+    {
+      "id": "prolactin",
+      "name": "Prolactin",
+      "unit": "ng/mL",
+      "aliases": ["prolactin", "serum prolactin"]
+    },
+    {
+      "id": "testosterone",
+      "name": "Testosterone",
+      "unit": "ng/dL",
+      "aliases": ["testosterone", "total testosterone"]
+    },
+    {
+      "id": "cortisol",
+      "name": "Cortisol",
+      "unit": "µg/dL",
+      "aliases": ["cortisol", "serum cortisol"]
+    },
+    {
+      "id": "homocysteine",
+      "name": "Homocysteine",
+      "unit": "µmol/L",
+      "aliases": ["homocysteine", "serum homocysteine"]
+    },
+    {
+      "id": "ck",
+      "name": "Creatine kinase",
+      "unit": "U/L",
+      "aliases": ["ck", "cpk", "creatine kinase", "creatine phosphokinase"]
+    },
+    { "id": "ldh", "name": "LDH", "unit": "U/L", "aliases": ["ldh", "lactate dehydrogenase"] }
+  ]
+}

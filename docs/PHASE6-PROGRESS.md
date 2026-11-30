@@ -54,6 +54,45 @@ T13 work, not a UI defect.
 Still deliberately open from earlier sessions: T2/T3 (Phase 4/5 device items), T4 (PDF pagination
 proof), T8 (formulary), T12–T15.
 
+## T11 follow-up — 30 Nov 2026, the owner's device run
+
+The owner scanned the real report's _image_ on the iPhone and reported: the recognised text was
+complete, but almost every field said "Could not read this" and the facility said `DIAGNOSTICS`.
+Both were real defects, and both are now fixed and re-verified on the devices.
+
+**Why it happened.** The parsers were line-based; the engines flatten a table into one column of
+strings. Apple Vision emits _runs_ (all labels, then all values, then all ranges), so no value shares
+a line with its label. ML Kit _interleaves_ the columns, so runs break and a phone number can sit under
+a test name. The facility rule also accepted a bare `DIAGNOSTICS®` from the letterhead, and
+`29/Nov/2026` was not a date format the reader knew.
+
+**What changed** (ADR-063, revision section): `alignColumnBlocks` pairs label/value/range runs and
+refuses to pair when the evidence is thin; `rebuildRowsFromBounds` reconstructs visual rows from the
+engines' boxes when the runs cannot be paired (ML Kit's case); numbers keep thousands separators and a
+merged token is refused; `29/Nov/2026` is read; a patient name is read from `Name` + `: Mr. …`;
+`Dr.SELF` and bare facility words are rejected; a split letterhead is joined.
+
+| Document                           | Engine             | Before                                       | After                                                                                                |
+| ---------------------------------- | ------------------ | -------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Real Lupin report (page 1)         | Apple Vision (iOS) | 0 readings, no date, facility `DIAGNOSTICS®` | **12 readings** with ranges and flags, date `29/11/2026`, patient name, facility `LUPIN DIAGNOSTICS` |
+| Same report, 6 pages               | ML Kit (Android)   | 0 readings, no date                          | **10 readings**, date `29/11/2026`, doctor; no phone-number false positives                          |
+| Owner's synthetic PDF (Files, iOS) | Apple Vision       | not reachable (app blanked after the picker) | review opens with date and doctor                                                                    |
+
+**The blank screen.** After either picker returned, navigating straight from `/scan` to `/record/new`
+left the iOS root view mounted and empty (no JS error; the draft was written and restored on the next
+launch). The scan screen now returns to the tabs and opens the form a beat later — the same route the
+"Fill in manually" button takes. Verified with both the photo and the document picker on the
+simulator; the owner's PDF was read from Files (select the file, then **Open**).
+
+**Tests.** 20 new domain tests (column blocks, geometry fallback, date/patient/doctor/facility rules,
+phone-number refusal, merged-value refusal, thousands separators) plus the updated scan-screen
+navigation test. Gate after the fixes: `typecheck` 0, `lint` 0, `deps:check` 277 modules 0 violations,
+`format:check` clean, `npm test` **88 suites / 755 tests**.
+
+**Still open.** A wrong digit the engine read confidently (`MCV` 83 for 85.8) cannot be detected by the
+gate; it arrives with a Check chip. Units printed in their own block stay unpaired (canonical unit +
+chip). Per-engine accuracy table and calibration remain T13.
+
 ## T11 device results — 30 Nov 2026
 
 Documents: the owner's real Lupin report (`private-samples/29-11_Lupin_TestReport_AshishDeshpande.pdf`

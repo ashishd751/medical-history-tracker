@@ -1466,6 +1466,48 @@ in no fixed order.
   crops (Phase 7), and vitals extracted from a prescription (the contract has no vitals field yet; the
   Phase 6 checklist item that depends on it stays open).
 
+### Revision — 30 November 2026, after the owner scanned a real report
+
+**What went wrong.** On an iPhone, the owner scanned a real printed lab report: the recognised text
+was complete and correct, but the form showed "Could not read this" almost everywhere and the
+facility read `DIAGNOSTICS®`. The text was fine; the parser was not. Both engines flatten a table into
+a single column of strings:
+
+- **Apple Vision** emits the page as _runs_ — every label, then every value, then every range, then
+  every unit. No value ever shares a line with its label, so a line parser pairs nothing.
+- **ML Kit** _interleaves_ columns — a label, a value from another column, the next label. Runs are
+  broken, and a phone number can land directly under a test name.
+
+**What changed.**
+
+- **`alignColumnBlocks`** pairs a run of label lines with the run of value lines (and ranges) that
+  follows it, emitting one `label value range` row per test for the ordinary parser. It refuses to
+  pair when the runs do not line up, when a run is a single label with no printed range (ML Kit's
+  interleaving case), or when a "value" is really an identifier (nine or more digits, no decimal).
+  A parenthesised fragment like `(MCHC)` is a wrapped label tail, not a row.
+- **`rebuildRowsFromBounds`** is the fallback: when the linear parse still finds no readings, the
+  cells' boxes are used to rebuild visual rows (group by vertical centre, sort left to right). This
+  is what recovers ML Kit's output. It needs every line to have bounds, and it never guesses.
+- **Numbers** keep their thousands separators through normalisation, and a token the engine merged
+  from two columns (`4.8.9`) is refused rather than truncated to `4.8`.
+- **Dates** accept the `29/Nov/2026` form laboratories print.
+- **Patient names** are read from a bare `Name` label and the `: Mr. …` line beneath it; `Client Name`
+  (the employer) and `Test Name` (the analyte) are never the patient.
+- **Doctors:** `Dr.SELF` is a laboratory placeholder and is rejected.
+- **Facilities:** a bare `DIAGNOSTICS®` is not a name; a split letterhead (`LUPIN` + `DIAGNOSTICS®`)
+  is joined, and corporate registration footers are rejected.
+
+**Measured on the owner's real 6-page report** (aggregate only): Apple Vision went from **0 readings
+and no date** to **12 readings on page 1 alone**, with the date (`29/11/2026`), patient name and
+`LUPIN DIAGNOSTICS`; ML Kit went from **0 readings** to **10 readings** and the correct date via the
+geometry fallback.
+
+**Still limited, honestly.** A value the engine merged from two columns is dropped; an OCR digit error
+(`MCV` read as 83 instead of 85.8) is shown _with a chip_, because the text really says 83 — the gate
+cannot detect a wrong digit, only a doubtful line. Units printed in their own column block stay
+unpaired, so a scanned reading shows the dictionary's canonical unit with the Check chip. Calibration
+and a per-engine accuracy table remain T13 work.
+
 ## ADR-064 One scan service, and a failed read keeps its file
 
 **Context.** Phase 6 needs to turn a picked document into a prefill without writing a record. The
@@ -1562,3 +1604,8 @@ field at all — `patientName` belongs to the profile and `bloodType` is edited 
   extracted. Checklist item 9 stays open rather than being faked.
 - The chip-index and single-draft limits above are the parts most likely to need revisiting; they are
   recorded here so a later session does not have to rediscover them.
+- **iOS: the form is opened in two steps after a scan.** Navigating straight from `/scan` to
+  `/record/new` once a picker returned left the root view mounted but empty — no JS error, no crash,
+  just a blank screen (reproduced with both the photo and the document picker). The scan screen now
+  returns to the tabs and opens the form a beat later, which is the same route the "Fill in manually"
+  button takes and is stable. Android does not care either way, but both platforms use the one path.

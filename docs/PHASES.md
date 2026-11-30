@@ -93,9 +93,12 @@ approval. Never start the next phase unprompted.
       one transaction with a directory swap and rollback, or Merge by id (ADR-054 to ADR-056).
       Backups written before schema v3 are upgraded; newer ones are refused.
 - [ ] Round trip Android → iPhone → Android lossless; corrupted file rejected safely
-      — automated: full round trip through the services and eight refusal tests. **Not yet run on a
-      device**: T9 (passphrase), T10 (Maestro) and T11 (both-platform verification) are open; see
-      `docs/PHASE5-PROGRESS.md`.
+      — device-verified in both directions except **Android → iOS**: Create, host inspection, Replace,
+      the new-phone path, Merge, three rejections and post-restore search pass on the Android emulator;
+      Create, inspection, Replace, the new-phone path, Merge and search pass on the iOS simulator
+      (restore items verified by hand through the Files picker). Still open: an Android-made archive
+      restored on iOS, the rejections on iOS, kill-during-import, device volume, and the passphrase on
+      iOS. See `docs/PHASE5-PROGRESS.md` for the per-item table.
 
 ## Phase 6 — Scan to fill (printed documents)
 

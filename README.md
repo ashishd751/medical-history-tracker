@@ -10,8 +10,12 @@ to the share sheet and removed from the cache at the next launch. **Restore a ba
 either replaces everything in one transaction with a directory swap and rollback or merges the rows
 this phone is missing. On a new phone, onboarding offers "I already have a backup" and lands on Home
 with everything restored. Home also shows an in-app reminder when records exist and the last archive
-is missing or over 30 days old. Verified by automated tests only so far: the device checklist in
-`docs/PHASE5-PROGRESS.md` (T9 to T11) is still open. See `docs/DECISIONS.md` (ADR-052 to ADR-060).
+is missing or over 30 days old. Verified on the iOS simulator **and** the Android emulator: create,
+host inspection, Replace, the new-phone path, Merge and post-restore search pass on both, and the
+archive was refused cleanly for a truncated zip, a `../evil` entry and a future schema version. Still
+open: an Android-made archive restored on iOS, the rejections on iOS, kill-during-import, device
+volume, the passphrase on iOS, and the dark/XL appearance checks — the per-item table is in
+`docs/PHASE5-PROGRESS.md`. See `docs/DECISIONS.md` (ADR-052 to ADR-060).
 
 Phase 4 (PDF export) is complete: the Export PDF screen picks a person, a period and record types,
 chooses the columns (FR-10's six by default, thirteen available) and the sort order, shows a live

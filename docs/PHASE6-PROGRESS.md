@@ -56,6 +56,110 @@ Two things to settle before T11: **vitals from a prescription** (assumption 3) a
 lives** — ADR-062 assumes the record draft, which means the draft schema gains an extraction key and
 the sweeper's `readDraftStaging` must keep protecting the staged file.
 
+## Device results (this session) — ADR-061 recovery on the real file system
+
+Both devices were already booted (iPhone 18 Pro iOS 27.2 `D65428AF-…`; emulator `mht_play`,
+`emulator-5554`), Metro was serving this branch on 8081, and the dev build was installed on both.
+Baseline data: **iOS 9 records / 1 attachment / 8 measurements**, **Android 8 / 1 / 6**, attachment
+sha `cb0501d6…` on both. Each `Documents` (iOS) and `files/` (Android) tree was copied to `/tmp/p6`
+before anything was touched and restored byte-for-byte afterwards.
+
+| #   | Scenario (state written on disk, then app relaunched)                                                    | iOS                                                                                                        | Android                                                     |
+| --- | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| 1   | **Boot on this branch** — no scenario files, just launch                                                 | **PASS** — Home, "Hello, Synthetic Person"                                                                 | **PASS** — same                                             |
+| 2   | **Roll back**: journal + `old/attachments` with different bytes + swapped live folder + **no** marker    | **PASS** — live bytes became the saved copy (`OLD-COPY`), archive copy discarded, staging empty, 9 records | **PASS** — identical (`OLD-COPY`), staging empty, 8 records |
+| 3   | **Roll forward**: journal + stale `old/` + committed live bytes + marker written in the same transaction | **PASS** — bytes stayed the committed copy, `old/` and staging deleted                                     | **PASS** — identical                                        |
+| 4   | **Sweeper guard**: `staging/x/old/thumbs/…` with no journal                                              | **PASS** — kept                                                                                            | **PASS** — kept                                             |
+| 5   | **Sweeper cleanup**: `staging/y/attachments/…` with no journal and no `old/`                             | **PASS** — deleted                                                                                         | **PASS** — deleted                                          |
+
+Scenario 1 also proves the new `src/domain/index.ts` → `assets/analytes/analytes.json` import bundles
+through Metro on both platforms, and that `recoverInterruptedRestore` runs at startup without throwing
+on a real `Directory`/`File` implementation.
+
+Two harness mistakes worth recording, because both looked like product failures for a minute:
+
+- the first rollback attempt asserted on sentinel files with no `attachment` row — the **sweeper**
+  correctly deleted them, so the assertion had to move to the bytes of a _referenced_ file;
+- the first guard run sent "create the folders" and "relaunch the app" as two parallel shell commands,
+  so the sweeper ran before the folders existed. Sequenced correctly, it passes. **The test harness
+  was wrong, not the code.**
+
+Still not exercised on a device: a full Replace through the wizard (which is what first writes the
+marker through `replaceAll`), and everything in Phase 4/5's own open lists. Those are T2/T3.
+
+### Reproducing the automated device checks
+
+```bash
+# iOS: document root
+IOS=$(xcrun simctl get_app_container booted com.ashishd751.medicalhistory data)/Documents
+# Android: paths are relative to the app data dir, so always one quoted argument:
+adb shell "run-as com.ashishd751.medicalhistory sh -c 'ls files'"
+
+# Scenario 2 (roll back), iOS
+xcrun simctl terminate booted com.ashishd751.medicalhistory
+REL=01a21c4f-0987-7943-8e0b-000000000000/demo-0007/demo-att-1.jpg
+S="$IOS/staging/restore-deviceA"; mkdir -p "$S/old/attachments"
+cp -R "$IOS/attachments/." "$S/old/attachments/"
+echo OLD-COPY > "$S/old/attachments/$REL"; echo FROM-ARCHIVE > "$IOS/attachments/$REL"
+printf '%s' '{"restoreId":"t1","dirs":["attachments","thumbs"],"archiveDirs":["attachments"],"startedAt":1}' \
+  > "$S/restore-journal.json"
+xcrun simctl openurl booted "medicalhistory://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081"
+# expect: cat "$IOS/attachments/$REL" → OLD-COPY, and $IOS/staging is empty
+```
+
+For roll-forward, add the marker to `app_setting` (`key='restore.completedId'`,
+`value='"<restoreId>"'`) while the app is stopped. iOS has `/usr/bin/sqlite3` on the host; the Android
+emulator has **no** `sqlite3`, so pull `files/SQLite/medical-history.db` (plus `-wal`), modify it on the
+host, push it back and delete `-wal`/`-shm`.
+
+## Manual checks for Ashu (this session's work)
+
+Everything below is **repeatable by hand in a few minutes** and needs no test file. The automated
+versions already pass on both platforms (table above); these are for you to see them yourself.
+
+**A. The app still starts on this branch (30 s, both devices)**
+
+1. With the dev build open, press `r` in the Metro terminal (or relaunch the app).
+2. Expect Home with "Hello, Synthetic Person" and the same record count as before.
+   A red screen mentioning `analytes.json` or `Unable to resolve` would be a bundling regression.
+
+**B. A crash before the restore commit rolls back (2 min, either device)**
+
+1. Quit the app fully (iOS: app switcher swipe; Android: `adb shell am force-stop
+com.ashishd751.medicalhistory`).
+2. Open a terminal and set `IOS=…/Documents` (see the block above) — or for Android prefix every path
+   with `adb shell "run-as com.ashishd751.medicalhistory sh -c '…'"`.
+3. Rename `attachments` to `staging/restore-manual/old/attachments`.
+4. Create `attachments/` with a single file containing the word `WRONG`.
+5. Write `staging/restore-manual/restore-journal.json` containing
+   `{"restoreId":"manual","dirs":["attachments","thumbs"],"archiveDirs":["attachments"],"startedAt":1}`.
+6. Do **not** add `restore.completedId` to `app_setting`.
+7. Launch the app and wait for Home.
+8. Expect: `attachments` is back with your real files, and the record's attachment **opens from
+   Records** — that only happens if the recovery put the saved folder back, because the live folder
+   held nothing but `WRONG`. `staging/restore-manual` is gone.
+
+**C. A crash after the commit keeps the new files (2 min, either device)**
+
+1. Repeat B with the folder named `staging/restore-manual2` and the live `attachments/` holding a
+   sentinel file.
+2. While the app is stopped, insert `app_setting` → key `restore.completedId`,
+   value `"manual2"` (JSON string, quotes included). On iOS:
+   `sqlite3 "$IOS/SQLite/medical-history.db" "insert or replace into app_setting(key,value) values('restore.completedId','\"manual2\"');"`
+   Android has no `sqlite3`: pull `files/SQLite/medical-history.db` (+ `-wal`), edit on the host, push
+   it back, delete `-wal`/`-shm`.
+3. Launch. Expect: the live `attachments/` survives untouched, `staging/restore-manual2` is deleted.
+4. Delete the `restore.completedId` row afterwards.
+
+**D. Still manual, and not this phase's code**
+
+- A real Replace through the wizard (which is the only path that writes the marker through
+  `replaceAll`) — Phase 5 item 3, on iOS only reachable through the Files picker.
+- Phase 5 items 7, 9, 11 and Phase 4 items 2, 3, 4, 7, 11, 12 — unchanged, listed in
+  `docs/PHASE5-PROGRESS.md` and `docs/PHASE4-PROGRESS.md`.
+- The Phase 6 scan checklist (section 6 of the handoff) has **nothing to test yet**: there is no
+  Add-sheet card, no processing screen and no review form. It becomes runnable at T11.
+
 ## Assumptions taken without asking
 
 1. **Ambiguous numeric dates are read day-first** (`02/11/2026` → 2 November). The app is used in

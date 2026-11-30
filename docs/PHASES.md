@@ -109,8 +109,9 @@ approval. Never start the next phase unprompted.
       — **both parsers done** against a 72-analyte dictionary, tested in both engine shapes on
       synthetic fixtures; the formulary matcher is not started.
 - [ ] Review form with Check chips and general banner
-      — the domain side exists (`pendingCheckKeys`, the three-band gate); no screen yet. The Add sheet
-      card still says "Coming soon".
+      — **done** (T11): pinned original, banner, per-field chips that clear on edit or tap, a
+      collapsible recognised-text card, the save gate and the discard question. Android verified;
+      the iOS picker steps are owed to Ashu. See `docs/PHASE6-PROGRESS.md` for the device table.
 
 ## Phase 7 — Handwriting hardening
 

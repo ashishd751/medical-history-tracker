@@ -1465,3 +1465,100 @@ in no fixed order.
 - **Out of scope, deliberately:** handwriting detection, a handwriting banner, candidate chips and
   crops (Phase 7), and vitals extracted from a prescription (the contract has no vitals field yet; the
   Phase 6 checklist item that depends on it stays open).
+
+## ADR-064 One scan service, and a failed read keeps its file
+
+**Context.** Phase 6 needs to turn a picked document into a prefill without writing a record. The
+device-facing pieces existed (the attachment pipeline, the recognition port, the all-pages PDF
+renderer) but nothing joined them, and the first cut of the join deleted every file it had staged as
+soon as anything went wrong — which made "Attach the file and fill in manually" impossible to offer.
+
+**Decision.**
+
+1. **One service, in `src/features/records/scan/`.** `scanDocument(deps, request)` is a straight
+   line: pick → stage through `attachmentService` → `prepare()` the engine → rasterise a PDF page by
+   page or use the staged image → recognise each page → classify (unless the user chose a kind) →
+   parse → return the extraction plus the staged file. It lives under `records` because it must reuse
+   that feature's attachment pipeline and features may not reach into each other (ADR-030).
+2. **Everything device-facing is injected.** `ScanDeps` carries the attachment service, the engine,
+   the PDF renderer, the file store, `onProgress` and `isCancelled`, so the whole pipeline runs in
+   Jest with fakes. `scanDeps.ts` is a separate module for the same reason `backupDeps.ts` is: a
+   component test mocks that one file instead of loading `expo-ai-kit`.
+3. **`prepare()` runs once, before the first page.** On Android this is where the ML Kit script model
+   is installed through Google Play services; a missing model is a named failure, not a generic one.
+4. **A PDF is rasterised one page at a time, capped at ten.** The library's `generateAllPages` would
+   hold a whole document in memory with no cap and no progress; `renderPages` reports each page as it
+   lands and treats the library's `INVALID_PAGE` as end-of-document.
+5. **Cancel is checked between pages.** A long PDF therefore stops promptly rather than instantly; the
+   screen disables its Cancel button while it waits, and a cancelled run removes only the files that
+   run staged.
+6. **A failed read keeps its staged file and returns it.** This is a deliberate change from the first
+   implementation, which cleaned up inside the service. The screen owns the two honest next steps:
+   hand the file to the form with no prefill, or discard it. Nothing else ever deletes a draft's
+   earlier attachments.
+7. **Nothing here writes a record.** The service returns the prefill; saving stays on the normal path
+   so the Phase 3 profile sync and the "Profile updated" sheet are untouched.
+8. **The preview the service returns is a cache URI and is not persisted.** The review screen derives
+   its pinned preview from the staged attachment instead (ADR-065).
+
+**Consequences.** The scan is fully testable without a device (11 service tests plus the screen's 4).
+The cost is that the caller must dispose of staged files on failure; the startup sweeper remains the
+backstop for a kill in the middle of that decision. A scan that fails after `prepare()` has spent the
+model download, which the user is told about before it happens.
+
+## ADR-065 The review screen: a draft, chips that clear, and a gate that can be passed
+
+**Context.** The prefill must survive a kill during review, the user must be able to check every value
+against the original, and nothing may be saved by accident. Some of what a scan reads has no form
+field at all — `patientName` belongs to the profile and `bloodType` is edited on the Profile screen.
+
+**Decision.**
+
+1. **The prefill lives in the record draft.** `/scan` writes the draft once, on success —
+   `{recordId, draftId, values, attachments, scan: {extraction, previewRelPath, stagedId}}` — and then
+   opens the normal form. The extraction is validated with the domain's Zod schema on the way back; a
+   draft whose staged file is gone loses its `scan` rather than showing values with nothing to check
+   them against. This is also what lets the startup sweeper protect the staging folder (ADR-022).
+2. **The preview is a relative path.** `scanService` returns an absolute cache URI for a rendered PDF
+   page; the draft stores `previewRelPath` (the full image, or a PDF's first-page thumbnail) so a
+   reinstall or a container move cannot leave a dead URI behind.
+3. **Chips sit where the value is.** Date, doctor, facility and each medication and reading row carry
+   their own amber Check chip; the two keys with no field (`patientName`, `bloodType`) are listed in
+   the review card above the form, where they can still be confirmed. A chip clears when it is tapped
+   **or** when that field is edited — the edit calls back into the screen, so the chip does not depend
+   on comparing watched values (which in practice could be a render behind).
+4. **`reviewed_at` only means something was reviewed.** A row that started with a chip and no longer
+   has one is stamped; a confident value nobody looked at keeps `reviewed_at` null. A typed row keeps
+   the repository's existing behaviour (stamped at write time), because typing it _is_ the review.
+5. **The card holds what a form field cannot:** the persistent banner, the original pinned at the top
+   and pinch-zoomable (plus a full-screen "View original" sheet), a collapsible Recognised text
+   section, and `couldNotRead` wherever the gate rejected a value — never an empty input pretending to
+   be one.
+6. **The save gate is a dialog with an honest way out.** Save with chips remaining opens
+   `saveGateTitle` / `saveGateBody(count)`; _Review_ closes it and returns to the form, _Save anyway_
+   saves. Backing out asks `discardTitle` and, on confirm, deletes the staged file, the draft and the
+   setting.
+7. **A scanned blood group is a question, not an edit.** If it differs from the profile,
+   `requiresBloodTypeConfirmation` opens the existing dialog before the write. _Cancel_ keeps the
+   stored value and still saves the record; _Change_ applies the new value **after** the record
+   commits, so a failed save never moves the profile, and the profile diff then reports the change in
+   the usual sheet.
+8. **Provenance is explicit.** Rows the scan produced carry `source: 'ocr'` on the form row (so it
+   travels through the draft), the scanned attachment is written with `ocr_text` capped by
+   `capOcrText`, and readings gained the `source`/`reviewed_at` inputs the repository was missing.
+
+**Consequences and limits, stated rather than hidden.**
+
+- Chips are keyed by index (`reading.2`, `medication.0.name`) because that is what the domain's
+  `pendingCheckKeys` produces. Deleting a row shifts the indices; the chips that remain still describe
+  real rows, but a chip can attach to a neighbouring row after a deletion. Reordering is not possible
+  in this form, so the window is narrow; Phase 8 can key chips by row id if it becomes a nuisance.
+- The app keeps one record draft. Opening a scan while an older manual draft is unsaved replaces that
+  draft (its staged folder is then swept). That is the pre-existing single-draft behaviour, not a new
+  one.
+- Thresholds are still the 0.85 / 0.5 starting point for both engines; the 14-item checklist provides
+  the synthetic-document evidence, and calibration stays with T13.
+- The extraction contract has **no vitals field**, so a weight or BP printed on a prescription is not
+  extracted. Checklist item 9 stays open rather than being faked.
+- The chip-index and single-draft limits above are the parts most likely to need revisiting; they are
+  recorded here so a later session does not have to rediscover them.

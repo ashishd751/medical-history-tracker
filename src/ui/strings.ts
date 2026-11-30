@@ -161,7 +161,8 @@ export const strings = {
   addSheet: {
     title: 'Add',
     uploadTitle: 'Upload a report or prescription',
-    uploadHint: 'Scanning arrives in a later step and needs no internet.',
+    uploadHint:
+      'Reads a photo or a PDF on this device. Nothing is uploaded. The first time on Android, the text reader may need the internet once to install its language model.',
     manualTitle: 'Fill in manually',
     manualHint: 'Type the details yourself.',
   },
@@ -200,6 +201,11 @@ export const strings = {
     kindLab: 'Lab report',
     kindPrescription: 'Prescription',
     kindOther: 'Something else',
+    /** Sends `null` to the scan service, which then lets the classifier decide. */
+    kindAuto: 'Not sure',
+    patientLabel: 'Patient name',
+    hideRecognisedText: 'Hide recognised text',
+    draftFailed: 'The document was read, but the result could not be kept. Please try again.',
   },
   records: {
     title: 'Records',

@@ -154,14 +154,16 @@ describe('scanDocument', () => {
     ]);
   });
 
-  it('refuses a document longer than the page cap and cleans up after itself', async () => {
+  it('refuses a document longer than the page cap and hands the file back for manual entry', async () => {
     const test = harness({ mime: 'application/pdf', pageCount: 40 });
     const outcome = await scanDocument(test.deps, request);
 
     expect(outcome.status).toBe('error');
     if (outcome.status !== 'error') return;
     expect(outcome.error.code).toBe('TOO_MANY_PAGES');
-    expect(test.removed).toHaveLength(1);
+    // Kept, not deleted: "attach the file and fill in manually" has to have a file (ADR-064).
+    expect(outcome.staged).toHaveLength(1);
+    expect(test.removed).toEqual([]);
   });
 
   it('says so when there is nothing readable, instead of opening a blank form', async () => {
@@ -171,7 +173,8 @@ describe('scanDocument', () => {
     expect(outcome.status).toBe('error');
     if (outcome.status !== 'error') return;
     expect(outcome.error.code).toBe('RECOGNITION_NO_TEXT');
-    expect(test.removed).toHaveLength(1);
+    expect(outcome.staged).toHaveLength(1);
+    expect(test.removed).toEqual([]);
   });
 
   it('maps a missing Android text model to its own message', async () => {

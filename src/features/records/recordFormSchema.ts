@@ -7,6 +7,7 @@
 import { z } from 'zod';
 
 import {
+  DATA_SOURCES,
   inRange,
   MAX_LONG_TEXT,
   MAX_NAME,
@@ -71,6 +72,8 @@ export function createRecordFormSchema(unitSystem: UnitSystem) {
           dose: z.string().max(MAX_SHORT_TEXT),
           frequency: z.string().max(MAX_SHORT_TEXT),
           duration: z.string().max(MAX_SHORT_TEXT),
+          /** `ocr` for a row the scan filled in; absent means manual (ADR-065). */
+          source: z.enum(DATA_SOURCES).optional(),
         }),
       )
       .max(40),
@@ -83,6 +86,7 @@ export function createRecordFormSchema(unitSystem: UnitSystem) {
           refLow: z.string().max(32),
           refHigh: z.string().max(32),
           flag: z.enum(READING_FLAGS),
+          source: z.enum(DATA_SOURCES).optional(),
         }),
       )
       .max(80),

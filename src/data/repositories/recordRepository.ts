@@ -44,6 +44,11 @@ export interface MedicationInput {
   readonly status?: MedicationStatus;
   readonly notes?: string;
   readonly source?: DataSource;
+  /**
+   * When a human confirmed or edited this row. Defaults to the write time for manual entry;
+   * a scanned row that nobody looked at passes `null` (Phase 6, ADR-065).
+   */
+  readonly reviewedAt?: number | null;
 }
 
 export interface ReadingInput {
@@ -54,6 +59,9 @@ export interface ReadingInput {
   readonly refLow?: number | null;
   readonly refHigh?: number | null;
   readonly flag?: ReadingFlag;
+  readonly source?: DataSource;
+  /** See `MedicationInput.reviewedAt`. */
+  readonly reviewedAt?: number | null;
 }
 
 export interface VitalInput {
@@ -206,7 +214,7 @@ export function createRecordRepository(
           status: item.status ?? 'ongoing',
           notes: item.notes?.trim() ?? '',
           source: item.source ?? 'manual',
-          reviewedAt: now,
+          reviewedAt: item.reviewedAt === undefined ? now : item.reviewedAt,
           profileExcluded: false,
         })
         .run();
@@ -225,8 +233,8 @@ export function createRecordRepository(
           refLow: item.refLow ?? null,
           refHigh: item.refHigh ?? null,
           flag: item.flag ?? 'unknown',
-          source: 'manual',
-          reviewedAt: now,
+          source: item.source ?? 'manual',
+          reviewedAt: item.reviewedAt === undefined ? now : item.reviewedAt,
         })
         .run();
     }

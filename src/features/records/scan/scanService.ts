@@ -11,6 +11,10 @@
  *
  * Nothing here writes a record. The service hands back what the form should be seeded with; saving
  * stays on the normal path so the profile sync and the "Profile updated" sheet are untouched.
+ *
+ * A read that fails keeps the staged file and returns it, because the useful next step is "attach
+ * the file and fill in manually". A run the user cancels removes its own files before returning;
+ * nothing else ever deletes a draft's earlier attachments.
  */
 import type { FileStore } from '@/data';
 import {
@@ -84,7 +88,16 @@ export type ScanOutcome =
   | { readonly status: 'cancelled' }
   | { readonly status: 'denied'; readonly limited: boolean }
   | { readonly status: 'failed'; readonly problem: ImportProblem }
-  | { readonly status: 'error'; readonly error: AppError }
+  | {
+      readonly status: 'error';
+      readonly error: AppError;
+      /**
+       * The files this attempt staged, kept so the screen can offer "Attach the file and fill in
+       * manually" (ADR-064). The caller owns them from here: either the form takes them over or
+       * Cancel removes them.
+       */
+      readonly staged: readonly StagedAttachment[];
+    }
   | {
       readonly status: 'scanned';
       readonly extraction: ExtractionResult;
@@ -187,10 +200,7 @@ export async function scanDocument(deps: ScanDeps, request: ScanRequest): Promis
   const first = staged[0];
   if (!first) return { status: 'failed', problem: imported.problems[0] ?? noFileProblem() };
 
-  const fail = async (error: AppError): Promise<ScanOutcome> => {
-    await discardStaged(deps, staged);
-    return { status: 'error', error };
-  };
+  const fail = (error: AppError): ScanOutcome => ({ status: 'error', error, staged });
 
   progress({ phase: 'preparing' });
   try {

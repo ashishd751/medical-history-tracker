@@ -5,11 +5,33 @@
  * in one reviewable place.
  */
 import type { RecordDetail, RecordFormInput, VitalInput } from '@/data';
-import { cmToIn, inToCm, kgToLb, lbToKg, type UnitSystem } from '@/domain';
+import {
+  cmToIn,
+  type ExtractionResult,
+  extractionResultSchema,
+  inToCm,
+  isRelativeStoredPath,
+  kgToLb,
+  lbToKg,
+  type UnitSystem,
+} from '@/domain';
 import { todayIso } from '@/lib/dates';
 
 import { parseStagedAttachments, type StagedAttachment } from './attachments/attachmentDraft';
 import { EMPTY_RECORD_FORM, type RecordFormValues } from './recordFormSchema';
+
+/**
+ * The scan the user is reviewing, as it is kept in the draft (ADR-062, ADR-065).
+ *
+ * `previewRelPath` is relative on purpose: an absolute URI is invalid after a reinstall or a
+ * container move, and the draft can outlive both. `stagedId` names the one attachment that gets
+ * `ocr_text` on save.
+ */
+export interface DraftScan {
+  readonly extraction: ExtractionResult;
+  readonly previewRelPath: string | null;
+  readonly stagedId: string;
+}
 
 export interface DraftPayload {
   readonly recordId: string | null;
@@ -17,6 +39,8 @@ export interface DraftPayload {
   readonly draftId: string | null;
   readonly values: RecordFormValues;
   readonly attachments: readonly StagedAttachment[];
+  /** Present only while a scan is being reviewed; absent for a draft typed by hand. */
+  readonly scan?: DraftScan | null;
 }
 
 function toNumber(value: string): number | null {
@@ -34,7 +58,29 @@ function num(value: string, unitSystem: UnitSystem, kind: 'height' | 'weight'): 
 }
 
 /** Builds the repository input, dropping rows the user left blank. */
-export function toRecordInput(values: RecordFormValues, unitSystem: UnitSystem): RecordFormInput {
+export interface RecordProvenance {
+  /**
+   * `reviewed_at` for a scanned row: the moment a human confirmed or edited it, or `null` when
+   * they did not. Absent entirely for a form nobody scanned — the repository then stamps "now",
+   * which is what a manually typed row means (ADR-065).
+   */
+  readonly reviewedAtFor?: (kind: 'medication' | 'reading', index: number) => number | null;
+}
+
+function reviewedAt(
+  provenance: RecordProvenance | undefined,
+  kind: 'medication' | 'reading',
+  index: number,
+): number | null | undefined {
+  if (!provenance?.reviewedAtFor) return undefined;
+  return provenance.reviewedAtFor(kind, index);
+}
+
+export function toRecordInput(
+  values: RecordFormValues,
+  unitSystem: UnitSystem,
+  provenance?: RecordProvenance,
+): RecordFormInput {
   const vitals: VitalInput[] = [];
   const height = num(values.height, unitSystem, 'height');
   if (height !== null) vitals.push({ kind: 'height', v1: height });
@@ -56,23 +102,34 @@ export function toRecordInput(values: RecordFormValues, unitSystem: UnitSystem):
     comments: values.comments.trim(),
     followUpOn: values.followUpOn.trim() || null,
     medications: values.medications
-      .filter((medication) => medication.name.trim().length > 0)
-      .map((medication) => ({
+      .map((medication, index) => ({ medication, index }))
+      .filter(({ medication }) => medication.name.trim().length > 0)
+      .map(({ medication, index }) => ({
         name: medication.name,
         dose: medication.dose,
         frequency: medication.frequency,
         duration: medication.duration,
         startOn: values.date,
+        ...(medication.source ? { source: medication.source } : {}),
+        // Only a scanned row can be "unreviewed"; a typed row is its own review.
+        ...(provenance && medication.source === 'ocr'
+          ? { reviewedAt: reviewedAt(provenance, 'medication', index) }
+          : {}),
       })),
     readings: values.readings
-      .filter((reading) => reading.name.trim().length > 0 && reading.value.trim().length > 0)
-      .map((reading) => ({
+      .map((reading, index) => ({ reading, index }))
+      .filter(({ reading }) => reading.name.trim().length > 0 && reading.value.trim().length > 0)
+      .map(({ reading, index }) => ({
         name: reading.name,
         value: reading.value,
         unit: reading.unit,
         refLow: toNumber(reading.refLow),
         refHigh: toNumber(reading.refHigh),
         flag: reading.flag,
+        ...(reading.source ? { source: reading.source } : {}),
+        ...(provenance && reading.source === 'ocr'
+          ? { reviewedAt: reviewedAt(provenance, 'reading', index) }
+          : {}),
       })),
     vitals,
   };
@@ -116,6 +173,7 @@ export function toFormValues(
       dose: medication.dose,
       frequency: medication.frequency,
       duration: medication.duration,
+      source: medication.source,
     })),
     readings: detail.readings.map((reading) => ({
       name: reading.name,
@@ -124,6 +182,7 @@ export function toFormValues(
       refLow: reading.refLow === null ? '' : String(reading.refLow),
       refHigh: reading.refHigh === null ? '' : String(reading.refHigh),
       flag: reading.flag,
+      source: reading.source,
     })),
     height: displayValue(height?.v1, unitSystem, 'height'),
     weight: displayValue(weight?.v1, unitSystem, 'weight'),
@@ -135,6 +194,31 @@ export function toFormValues(
 /** A fresh form for today. */
 export function emptyForm(): RecordFormValues {
   return { ...EMPTY_RECORD_FORM, date: todayIso() };
+}
+
+/**
+ * A stored scan, or `null` when it is not one.
+ *
+ * The extraction is validated by the domain schema and must still own a staged file in this draft:
+ * a scan whose file the sweeper removed would render a form full of values with nothing to check
+ * them against, which is exactly what the review screen exists to prevent.
+ */
+function parseScan(value: unknown, attachments: readonly StagedAttachment[]): DraftScan | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const candidate = value as {
+    extraction?: unknown;
+    previewRelPath?: unknown;
+    stagedId?: unknown;
+  };
+  const extraction = extractionResultSchema.safeParse(candidate.extraction);
+  if (!extraction.success) return null;
+  const stagedId = typeof candidate.stagedId === 'string' ? candidate.stagedId : '';
+  if (!stagedId || !attachments.some((attachment) => attachment.id === stagedId)) return null;
+  const previewRelPath =
+    typeof candidate.previewRelPath === 'string' && isRelativeStoredPath(candidate.previewRelPath)
+      ? candidate.previewRelPath
+      : null;
+  return { extraction: extraction.data, previewRelPath, stagedId };
 }
 
 /** Parses a stored draft defensively: a corrupt draft is ignored, never fatal. */
@@ -155,6 +239,7 @@ export function parseDraft(raw: string | null): DraftPayload | null {
       draftId,
       values: { ...EMPTY_RECORD_FORM, ...candidate.values },
       attachments,
+      scan: candidate.scan === undefined ? null : parseScan(candidate.scan, attachments),
     };
   } catch {
     return null;

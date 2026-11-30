@@ -200,4 +200,58 @@ describe('recordRepository writes', () => {
     expect(detail?.record.symptoms).toEqual([]);
     fixture.close();
   });
+
+  it('keeps OCR provenance and the recognised text a scan supplies', () => {
+    const fixture = createRepositoryFixture();
+    const created = fixture.repos.records.create(
+      fixture.personId,
+      recordInput({
+        medications: [{ name: 'Synthetic Med', source: 'ocr', reviewedAt: null }],
+        readings: [
+          // Confident and untouched: unreviewed, so `reviewed_at` stays null.
+          { name: 'Synthetic Marker', value: '4.2', source: 'ocr', reviewedAt: null },
+          // The user checked this one.
+          { name: 'Synthetic Other', value: '7.1', source: 'ocr', reviewedAt: 1_760_000_123_000 },
+        ],
+        attachments: [
+          {
+            id: 'a1',
+            role: 'lab_report',
+            mime: 'image/jpeg',
+            relPath: 'attachments/p/r/a1.jpg',
+            thumbRelPath: 'thumbs/a1.jpg',
+            bytes: 10,
+            sha256: 'a'.repeat(64),
+            ocrText: 'Synthetic recognised text',
+          },
+        ],
+      }),
+    );
+    if (!created.ok) throw new Error('setup failed');
+
+    const detail = fixture.repos.records.getDetail(fixture.personId, created.value);
+    expect(detail?.medications[0]).toMatchObject({ source: 'ocr', reviewedAt: null });
+    expect(detail?.readings.map((row) => [row.source, row.reviewedAt])).toEqual([
+      ['ocr', null],
+      ['ocr', 1_760_000_123_000],
+    ]);
+
+    const row = fixture.repos.attachments.getById('a1');
+    expect(row?.ocrText).toBe('Synthetic recognised text');
+    fixture.close();
+  });
+
+  it('defaults a typed row to manual review at the moment of writing', () => {
+    const fixture = createRepositoryFixture();
+    const created = fixture.repos.records.create(
+      fixture.personId,
+      recordInput({ readings: [{ name: 'Synthetic Marker', value: '4.2' }] }),
+    );
+    if (!created.ok) throw new Error('setup failed');
+
+    const detail = fixture.repos.records.getDetail(fixture.personId, created.value);
+    expect(detail?.readings[0]?.source).toBe('manual');
+    expect(typeof detail?.readings[0]?.reviewedAt).toBe('number');
+    fixture.close();
+  });
 });

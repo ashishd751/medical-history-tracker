@@ -1399,3 +1399,69 @@ aside, mid-swap, inside `replaceAll`, and after the commit before cleanup) and p
 state is entirely the old phone or entirely the archive, rows included. Merge is unchanged: it copies
 files and inserts rows without a swap, and a kill there leaves only unreferenced files, which the
 sweeper already removes.
+
+## ADR-062 The extraction contract: one line list, per-engine gates, blank beats wrong
+
+**Context.** Phase 6 reads a printed document on the device and pre-fills the record form. The two
+engines disagree about structure — Apple Vision returns one block per line, ML Kit paragraph blocks
+with several lines — and about confidence: on the same 13 samples Apple averaged 0.92 on printed pages
+and ML Kit 0.77 (ADR-016). Parsers written against either engine's tree would be untestable without a
+device, and a single global confidence threshold would be wrong for one of the two.
+
+**Decision.**
+
+1. **One list of lines.** `OcrLine { text, page, confidence, bounds }` is the only thing parsers see.
+   The platform adapter flattens both engines into it; `engine` travels alongside so the gate can pick
+   the right thresholds. Fake output in both shapes is committed as synthetic fixtures.
+2. **A field is a value plus its evidence.** `ExtractedField<T>` carries `confidence` and a
+   `status` of `confident` or `check`. **A value below the check threshold is not a field at all**:
+   `fieldFrom` returns `null`, so "blank beats wrong" is enforced by the type rather than by every
+   caller remembering to look at a status.
+3. **Thresholds are a per-engine table** (`ENGINE_THRESHOLDS`, starting at 0.85 / 0.5 from the
+   handoff). T13 calibrates them against the synthetic documents on both platforms; until then the
+   values are a starting point, not a measurement, and the file says so.
+4. **A missing confidence is a chip, not trust.** An engine that reports nothing for a line produces
+   `check`, because silence is not evidence.
+5. **The result is persisted, so it is parsed.** The extraction goes into the record draft (which
+   survives a kill during review) as JSON, and a Zod schema validates it on the way back. A draft that
+   fails the schema is discarded, never half-applied.
+6. **`ocr_text` is capped at 20,000 characters** and is **not** in `record_fts`: the search index is
+   keyed by `record.rowid` and adding a column would need a migration and a rebuild for no search the
+   user asked for.
+
+**Consequences.** Every domain test runs in Jest, in both engine shapes, and asserts the _values_ are
+identical while the _statuses_ differ by engine confidence — which is exactly the property the gate is
+supposed to have. `pendingCheckKeys` gives the review screen and the save-gate dialog one list.
+
+## ADR-063 Printed lab reports and prescriptions: a dictionary, two parsers, no invented ranges
+
+**Context.** A printed Indian lab report is a table whose columns are separated by whitespace the
+engine may collapse, whose analytes are spelled three ways each, and whose reference ranges are the
+laboratory's. A printed prescription is a numbered list of `Form Name Strength Frequency Duration`
+in no fixed order.
+
+**Decisions.**
+
+- **A bundled dictionary, no bundled ranges.** `assets/analytes/analytes.json` holds 72 common
+  analytes with a canonical name, a canonical unit and synonyms — never a normal range. A flag is
+  derived from the range printed on the document (or an explicit H/L/arrow), otherwise it is
+  `unknown`. Deriving "normal" from a range the app invented would be a clinical claim this app cannot
+  make.
+- **Boundary-aware, longest-first matching.** A label counts only with a space on both sides (`alt` is
+  not in `salt`, `t3` is not in `ft3`), and the longest alias wins (`hba1c` over `hb`). Two labels on
+  one line are two columns; a label alone on a line is a wrapped name remembered for the next line.
+- **Conversions are a short, explicit table.** mmol/L → mg/dL for glucose and lipids, µmol/L →
+  mg/dL for creatinine and bilirubin, g/L → g/dL for haemoglobin, and a few more, applied to the value
+  _and_ the range so the flag is computed in one unit. An unrecognised unit keeps its own text and the
+  reading is chipped.
+- **A reading with no printed unit is chipped.** The scale is then unknown, so even a confident line
+  is shown with the chip and the canonical unit.
+- **Dates are day-first when ambiguous.** `02/11/2026` is 2 November; a first number above 12 forces
+  month-first. A date the calendar rejects is skipped.
+- **The classifier scores words, not pixels.** Strong lab words, strong prescription words, dictionary
+  hits and printed ranges; within one point the answer is `other` so the user picks on the Add sheet.
+- **Frequency codes become words** (`BD` → twice a day, `1-0-1` → morning and night) and the printed
+  token is kept in `notes`, so normalising loses nothing.
+- **Out of scope, deliberately:** handwriting detection, a handwriting banner, candidate chips and
+  crops (Phase 7), and vitals extracted from a prescription (the contract has no vitals field yet; the
+  Phase 6 checklist item that depends on it stays open).

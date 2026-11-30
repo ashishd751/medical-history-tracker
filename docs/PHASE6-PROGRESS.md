@@ -34,6 +34,28 @@ first unticked box is where work resumes.
 - [ ] **T14** Documentation: ADRs, PHASES, README, ARCHITECTURE, TESTING, PRIVACY, AGENTS, Maestro
 - [ ] **T15** Final gate (`npm run doctor` too) and the report
 
+## Where this session stopped
+
+The domain half of Phase 6 is done and committed; **nothing was exercised on a device this session**,
+so T2, T3, T4 and T9 to T15 are untouched and every device-dependent claim in this file is absent on
+purpose rather than assumed.
+
+Next session, in order:
+
+1. **T2, T3, T4** — the Part A device debts. Boot the simulator and the emulator per
+   `docs/TESTING.md`, then work T9/T11 of `PHASE5-PROGRESS.md` and items 2, 3, 4, 7, 11, 12 of
+   `PHASE4-PROGRESS.md`. Item 8 (kill during import) can now be tested against the journal: it is the
+   one defect Part A was blocked on, and the crash tests in `restoreCrash.test.ts` describe the states
+   to reproduce by hand.
+2. **T9** — `src/platform/ocrEngine.ts` over `expo-ai-kit` (read the installed typings first:
+   `recognizeText` returns `{ text, blocks }`, blocks have `lines` with normalised bounds), the
+   all-pages PDF renderer next to the existing first-page one, and the fakes.
+3. **T10** — the scan service, then **T11** the screens.
+
+Two things to settle before T11: **vitals from a prescription** (assumption 3) and **where the prefill
+lives** — ADR-062 assumes the record draft, which means the draft schema gains an extraction key and
+the sweeper's `readDraftStaging` must keep protecting the staged file.
+
 ## Assumptions taken without asking
 
 1. **Ambiguous numeric dates are read day-first** (`02/11/2026` → 2 November). The app is used in

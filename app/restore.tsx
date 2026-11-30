@@ -24,7 +24,9 @@ export default function RestoreRoute() {
       <RestoreWizard
         picker={expoDocumentPicker}
         onlyReplace={onboarding}
-        onRestored={() => {
+        // The summary stays on screen in both modes; closing it either returns to the Backup screen
+        // or, on a new phone, lands on Home (onboarding has nothing left to ask).
+        onClose={() => {
           if (onboarding) router.replace('/(tabs)/home');
           else router.back();
         }}

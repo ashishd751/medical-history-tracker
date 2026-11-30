@@ -1,0 +1,26 @@
+# Search after a restore (Phase 5, checklist item 9): the FTS index is rebuilt, so a mid-word
+# fragment still matches. Run after a restore that replaced the data.
+#
+#   maestro --device emulator-5554 test .maestro/backup/search-after-restore.yaml
+appId: com.ashishd751.medicalhistory
+---
+- launchApp
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: 'Continue'
+    commands:
+      - tapOn: 'Continue'
+      - waitForAnimationToEnd
+- tapOn:
+    id: 'tab-records'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'records-search'
+- inputText: 'heada'
+- hideKeyboard
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: 'Synthetic.*'
+    timeout: 15000
+- takeScreenshot: search-after-restore

@@ -1,0 +1,61 @@
+# First launch on a new phone (Phase 5, checklist item 4).
+#
+# Run after clearing the app's data (`adb shell pm clear com.ashishd751.medicalhistory`) and relaunching
+# through the dev-client deep link. Proves onboarding offers the restore path and that a restore lands
+# on Home with everything, without ever walking the setup steps.
+#
+#   maestro --device emulator-5554 test --env ZIP_NAME="android-backup.zip" .maestro/backup/new-phone-android.yaml
+appId: com.ashishd751.medicalhistory
+---
+# A freshly cleared dev client shows its own welcome sheet once.
+- runFlow:
+    when:
+      visible: 'Continue'
+    commands:
+      - tapOn: 'Continue'
+      - waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: 'I already have a backup'
+    timeout: 60000
+- tapOn: 'I already have a backup'
+- extendedWaitUntil:
+    visible:
+      id: 'restore-choose'
+    timeout: 20000
+- tapOn:
+    id: 'restore-choose'
+- extendedWaitUntil:
+    visible: '${ZIP_NAME}'
+    timeout: 30000
+- tapOn: '${ZIP_NAME}'
+- extendedWaitUntil:
+    visible: 'What this backup holds'
+    timeout: 60000
+- takeScreenshot: new-phone-preview
+- scrollUntilVisible:
+    element:
+      id: 'restore-replace'
+    direction: DOWN
+    centerElement: true
+    speed: 80
+    timeout: 15000
+- tapOn:
+    id: 'restore-replace'
+- extendedWaitUntil:
+    visible: 'Replace everything on this phone?'
+    timeout: 15000
+- tapOn: 'Replace everything'
+- extendedWaitUntil:
+    visible: 'Backup restored'
+    timeout: 120000
+- takeScreenshot: new-phone-restored
+# The summary is shown before Home: the Close button is the way out (a device test caught the route
+# popping before the summary could be read).
+- assertVisible: '8 records and 1 file restored.'
+- tapOn:
+    id: 'restore-close'
+# Onboarding replaces itself with Home, so the greeting and the restored records are what proves it.
+- extendedWaitUntil:
+    visible: 'Hello, Synthetic Person'
+    timeout: 60000
+- takeScreenshot: new-phone-home

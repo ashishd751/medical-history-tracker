@@ -259,6 +259,10 @@ PKG=com.ashishd751.medicalhistory
 adb shell am force-stop $PKG
 mkdir -p /tmp/androiddb
 adb exec-out run-as $PKG cat files/SQLite/medical-history.db > /tmp/androiddb/medical-history.db
+# Pull the WAL as well: a transaction committed just before the force-stop lives there, and a copy
+# of the main file alone reads as the old data (this cost a confusing "the restore did nothing" in
+# Phase 5). Delete the pair before pushing a fresh database.
+adb exec-out run-as $PKG cat files/SQLite/medical-history.db-wal > /tmp/androiddb/medical-history.db-wal
 /usr/bin/sqlite3 /tmp/androiddb/medical-history.db < /tmp/seed.sql
 adb shell "run-as $PKG sh -c 'cat > /data/user/0/$PKG/files/SQLite/medical-history.db'" \
   < /tmp/androiddb/medical-history.db

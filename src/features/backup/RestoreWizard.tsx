@@ -43,6 +43,8 @@ export interface RestoreWizardProps {
   /** `replace` hides the choice: onboarding has nothing worth keeping. */
   readonly onlyReplace?: boolean;
   readonly onRestored?: (outcome: RestoreOutcome) => void;
+  /** Called by the Close button on the result summary. Defaults to `onCancel`. */
+  readonly onClose?: () => void;
   readonly onCancel?: () => void;
 }
 
@@ -65,6 +67,7 @@ export function RestoreWizard({
   picker,
   onlyReplace = false,
   onRestored,
+  onClose,
   onCancel,
 }: RestoreWizardProps) {
   const { refresh } = useSession();
@@ -271,7 +274,7 @@ export function RestoreWizard({
           ) : null}
           <AppButton
             label={strings.common.close}
-            onPress={cancel}
+            onPress={() => (onClose ?? cancel)()}
             fullWidth
             testID="restore-close"
           />

@@ -22,6 +22,9 @@ export type AppErrorCode =
   | 'BACKUP_PASSPHRASE'
   | 'STORAGE_FULL'
   | 'RECOGNITION_FAILED'
+  | 'RECOGNITION_NO_TEXT'
+  | 'RECOGNITION_UNAVAILABLE'
+  | 'TOO_MANY_PAGES'
   | 'EXPORT_FAILED';
 
 export interface AppError {
@@ -57,7 +60,10 @@ const userMessages: Record<AppErrorCode, string> = {
   BACKUP_LOCKED: strings.errors.backupLocked,
   BACKUP_PASSPHRASE: strings.errors.backupPassphrase,
   STORAGE_FULL: strings.errors.storageFull,
-  RECOGNITION_FAILED: strings.errors.unknown,
+  RECOGNITION_FAILED: strings.errors.recognitionFailed,
+  RECOGNITION_NO_TEXT: strings.errors.recognitionNoText,
+  RECOGNITION_UNAVAILABLE: strings.errors.recognitionUnavailable,
+  TOO_MANY_PAGES: strings.errors.tooManyPages,
   EXPORT_FAILED: strings.errors.exportFailed,
 };
 

@@ -4,14 +4,18 @@
  * They are plain objects with recorded interactions, so a service or a component test never loads
  * a native module and never needs a device. Only tests import this module.
  */
+import type { OcrEngineId } from '@/domain';
+
 import type { BackupFiles } from '../backupFiles';
 import type { DocumentPicker } from '../documentPicker';
 import type { ExportFiles } from '../exportFiles';
 import type { FileSharer } from '../fileSharer';
 import type { ImageLibraryPicker } from '../imageLibraryPicker';
 import type { ImageProcessor, ProcessedImage } from '../imageProcessor';
+import { type RecognitionEngine, RecognitionError, type RecognitionFailure } from '../ocrEngine';
 import type { PdfPageRequest, PdfPrinter, PdfResult } from '../pdfPrinter';
 import type { PdfPageImage, PdfThumbnailer } from '../pdfThumbnail';
+import { renderAllPages } from '../pdfThumbnail';
 import type { PickedFile, PickOutcome } from '../pickerTypes';
 import type { ZipArchiver, ZipCreateOptions, ZipEntry, ZipExtractOptions } from '../zipArchiver';
 
@@ -113,20 +117,82 @@ export function createFakeImageProcessor(
 
 export interface PdfThumbnailerFake extends PdfThumbnailer {
   readonly calls: { uri: string; maxLongEdge: number }[];
+  /** How many pages the fake document has; `renderPages` stops there like the library does. */
+  pageCount: number;
 }
 
 export function createFakePdfThumbnailer(
-  options: { readonly fail?: boolean } = {},
+  options: { readonly fail?: boolean; readonly pageCount?: number } = {},
 ): PdfThumbnailerFake {
   const calls: { uri: string; maxLongEdge: number }[] = [];
-  return {
+  const generate = async (
+    page: number,
+  ): Promise<{ uri: string; width: number; height: number }> => {
+    if (options.fail) throw new Error('fake pdf renderer failure');
+    if (page >= (fake.pageCount ?? 0)) {
+      throw Object.assign(new Error('Page is outside the document'), { code: 'INVALID_PAGE' });
+    }
+    return { uri: `file:///fake/page-${page + 1}.jpg`, width: 400, height: 566 };
+  };
+  const fake: PdfThumbnailerFake = {
     calls,
+    pageCount: options.pageCount ?? 3,
     async renderFirstPage(uri, maxLongEdge): Promise<PdfPageImage> {
       calls.push({ uri, maxLongEdge });
-      if (options.fail) throw new Error('fake pdf renderer failure');
-      return { uri: `file:///fake/page-${calls.length}.jpg`, width: 400, height: 566 };
+      return generate(0);
+    },
+    async renderPages(uri, maxLongEdge, renderOptions = {}) {
+      calls.push({ uri, maxLongEdge });
+      // The real loop lives in `renderAllPages`, so the fake obeys the same cap and error contract.
+      return renderAllPages(generate, renderOptions);
     },
   };
+  return fake;
+}
+
+export interface RecognitionEngineFake extends RecognitionEngine {
+  readonly calls: { uri: string; page: number }[];
+  prepared: boolean;
+  /** Line texts per page (0-based); a page past the end returns no lines. */
+  pages: string[][];
+  /** When set, `prepare`/`recognizePage` throw it, to drive the error paths. */
+  failure: RecognitionFailure | null;
+  /** Confidence every fake line carries; lower it to drive the Check chips. */
+  confidence: number;
+}
+
+export function createFakeRecognitionEngine(
+  options: {
+    readonly pages?: string[][];
+    readonly failure?: RecognitionFailure | null;
+    readonly confidence?: number;
+    readonly engine?: OcrEngineId;
+  } = {},
+): RecognitionEngineFake {
+  const calls: { uri: string; page: number }[] = [];
+  const fake: RecognitionEngineFake = {
+    engine: options.engine ?? 'apple-vision',
+    prepared: false,
+    pages: options.pages ?? [],
+    failure: options.failure ?? null,
+    confidence: options.confidence ?? 0.95,
+    calls,
+    async prepare() {
+      if (fake.failure) throw new RecognitionError(fake.failure, 'fake prepare failure');
+      fake.prepared = true;
+    },
+    async recognizePage(uri, page) {
+      calls.push({ uri, page });
+      if (fake.failure) throw new RecognitionError(fake.failure, 'fake recognition failure');
+      const texts = fake.pages[page - 1] ?? [];
+      return {
+        page,
+        lines: texts.map((text) => ({ text, page, confidence: fake.confidence, bounds: null })),
+        text: texts.join('\n'),
+      };
+    },
+  };
+  return fake;
 }
 
 export interface FileSharerFake extends FileSharer {

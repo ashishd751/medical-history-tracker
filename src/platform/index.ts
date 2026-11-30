@@ -14,8 +14,28 @@ export {
   type ImageProcessor,
   type ProcessedImage,
 } from './imageProcessor';
+export {
+  createRecognitionEngine,
+  flattenRecognitionBlocks,
+  mapNativeError,
+  type RawRecognizedBlock,
+  type RawRecognizedLine,
+  type RecognitionEngine,
+  RecognitionError,
+  type RecognitionFailure,
+  type RecognizedTextPage,
+} from './ocrEngine';
 export { expoPdfPrinter, type PdfPageRequest, type PdfPrinter, type PdfResult } from './pdfPrinter';
-export { defaultPdfThumbnailer, type PdfPageImage, type PdfThumbnailer } from './pdfThumbnail';
+export {
+  DEFAULT_MAX_SCAN_PAGES,
+  defaultPdfThumbnailer,
+  PDF_INVALID_PAGE,
+  type PdfPageImage,
+  type PdfThumbnailer,
+  renderAllPages,
+  type RenderedPages,
+  type RenderPagesOptions,
+} from './pdfThumbnail';
 export type { PickedFile, PickOutcome } from './pickerTypes';
 export {
   expoZipArchiver,

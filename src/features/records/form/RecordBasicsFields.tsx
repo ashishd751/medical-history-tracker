@@ -74,7 +74,7 @@ export function RecordBasicsFields({
               }}
               testID="form-date"
             />
-            {check('date')}
+            {check('date') ? <View style={styles.chipRow}>{check('date')}</View> : null}
             {fieldState.error ? (
               <AppText variant="caption" color="danger">
                 {fieldState.error.message}
@@ -143,7 +143,7 @@ export function RecordBasicsFields({
               helperText={doctorSuggestions?.join(' · ')}
               testID="form-doctor"
             />
-            {check('doctorName')}
+            {check('doctorName') ? <View style={styles.chipRow}>{check('doctorName')}</View> : null}
           </View>
         )}
       />
@@ -176,7 +176,7 @@ export function RecordBasicsFields({
                 }}
                 testID="form-facility"
               />
-              {check('facility')}
+              {check('facility') ? <View style={styles.chipRow}>{check('facility')}</View> : null}
             </View>
           )}
         />
@@ -200,5 +200,8 @@ export function RecordBasicsFields({
 
 const styles = StyleSheet.create({
   root: { gap: spacing.md },
-  fieldAndCheck: { gap: spacing.xs, alignItems: 'flex-start' },
+  // Full width for the field; only the chip shrinks to its own size. Stretching the wrapper's
+  // children to `flex-start` collapsed Paper's text fields into tall, empty boxes (device QA).
+  fieldAndCheck: { gap: spacing.xs },
+  chipRow: { alignItems: 'flex-start' },
 });

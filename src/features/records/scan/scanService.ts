@@ -260,11 +260,15 @@ export async function scanDocument(deps: ScanDeps, request: ScanRequest): Promis
         ? parsePrescription(lines, options)
         : headerOnlyExtraction(lines, deps.engine.engine, pageUris.length);
 
+  // The user may have let the classifier decide, so the document's role is only known now. The
+  // row written on save uses this, not the placeholder role the picker was asked for (ADR-065).
+  const role = roleFor(kind);
+
   return {
     status: 'scanned',
     extraction: { ...parsed, kind },
     kind,
     previewUri,
-    staged,
+    staged: staged.map((attachment) => ({ ...attachment, role })),
   };
 }

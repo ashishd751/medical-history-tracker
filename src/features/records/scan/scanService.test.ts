@@ -121,6 +121,9 @@ describe('scanDocument', () => {
     ]);
     expect(outcome.previewUri).toContain('staging/d1/a1.jpg');
     expect(outcome.staged).toHaveLength(1);
+    // The classifier decided this is a lab report, so the file's role follows that, not the
+    // placeholder "other" the picker was asked for (ADR-065).
+    expect(outcome.staged[0]?.role).toBe('lab_report');
     expect(test.imports[0]).toEqual({ source: 'library', role: 'other' });
     expect(test.progress).toEqual(['preparing', 'reading:1', 'parsing']);
   });

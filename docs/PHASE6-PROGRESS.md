@@ -1,0 +1,41 @@
+# Phase 6 progress — Scan to fill (printed documents)
+
+Branch `feat/phase-6-scan`. One task, one commit. Every box below is ticked only when the task is
+fully verified; evidence goes in the log at the bottom, one row per task.
+
+Rules for the next session: read `AGENTS.md`, then this file, then only the files a task needs. The
+first unticked box is where work resumes.
+
+## Checklist
+
+### Part A — debts
+
+- [x] **T0** Branch, progress file, baseline gate
+- [ ] **T1** Restore crash-window recovery (journal, marker, recovery before the sweeper, crash tests)
+- [ ] **T2** Phase 5 device checks (T9, T11 in `docs/PHASE5-PROGRESS.md`)
+      — **not started.** Device-only work; the manual iOS script is owed to Ashu.
+- [ ] **T3** Phase 4 device checks
+      — **not started.**
+- [ ] **T4** PDF pagination: prove or disprove, then fix only if proven
+      — **not started.**
+- [ ] **T5** Export-orientation decision (only if Ashu changes it)
+      — no change was asked for, so nothing to apply.
+
+### Part B — Phase 6
+
+- [ ] **T6** Domain: extraction contract, per-engine thresholds, confidence gate
+- [ ] **T7** Domain: analytes asset, `labParser`, `prescriptionParser`, `frequency`, `classifier`
+- [ ] **T8** Formulary: build script, asset, matcher, synonyms, attribution
+- [ ] **T9** Platform: `RecognitionEngine` port, engine normalisers, all-pages PDF renderer, fakes
+- [ ] **T10** Scan service: pick → stage → rasterise → recognise → classify → parse → prefill
+- [ ] **T11** UI: Add-sheet card, processing screen, review mode, save gate, `source`/`reviewed_at`
+- [ ] **T12** Maestro flows + the manual iOS script
+- [ ] **T13** Verification on both simulator and emulator, accuracy table
+- [ ] **T14** Documentation: ADRs, PHASES, README, ARCHITECTURE, TESTING, PRIVACY, AGENTS, Maestro
+- [ ] **T15** Final gate (`npm run doctor` too) and the report
+
+## Evidence log
+
+| Task | Evidence                                                                                                                                                                                                                                                        |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| T0   | Branch `feat/phase-6-scan` from `main` (`3b7501d`, the Phase 5 merge). Baseline gate on that head: `typecheck` 0, `lint` 0, `deps:check` 236 modules 0 violations, `format:check` clean, `npm test` **71 suites / 589 tests** — the handoff's figure confirmed. |

@@ -131,3 +131,36 @@ Four traps, all found by running it:
 
 The generated file is in `cache/exports/` on both platforms; section 7c of `docs/TESTING.md` has the
 commands to pull and inspect it.
+
+## Backup and restore (Phase 5)
+
+No flow exists yet (T10 is open). What _can_ be automated, once written: Home -> Back up -> the
+summary counts -> Create backup -> the share sheet appears for `medical-history-backup-*.zip` ->
+cancel it -> "Last backup created" on the screen.
+
+What cannot: the system document picker. On iOS the modal belongs to the Files app and on Android to
+DocumentsUI, so no element of the restore wizard is reachable to `tapOn` while it is open. The
+restore path is therefore a manual step (docs/TESTING.md section 13).
+
+## The Phase 5 flows
+
+| Flow                                                   | Device  | What it proves                                                                                                                      |
+| ------------------------------------------------------ | ------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `create-backup.yaml`                                   | both    | Home → Back up → the real counts → Create → the share sheet shows `medical-history-backup-*.zip` → cancel → "Last backup created …" |
+| `create-backup-password.yaml`                          | both    | the same with a password typed into the field                                                                                       |
+| `restore-backup-android.yaml`                          | Android | Restore → DocumentsUI/Downloads → preview → Replace → confirm → the summary                                                         |
+| `restore-backup-ios.yaml`                              | iOS     | the same route through the Files picker — **blocked**: taps on a document cell do not select it (see below)                         |
+| `restore-merge-android.yaml`                           | Android | Merge reports the added/skipped counts and does not duplicate                                                                       |
+| `restore-reject.yaml`                                  | Android | a hostile archive is refused with a friendly message and no preview                                                                 |
+| `restore-password.yaml` / `restore-password-open.yaml` | Android | an encrypted archive refuses no/wrong passwords and opens with the right one                                                        |
+| `new-phone-android.yaml`                               | Android | after `pm clear`: onboarding → "I already have a backup" → restore → summary → Home                                                 |
+| `search-after-restore.yaml`                            | both    | a mid-word search still matches after a restore (the FTS index was rebuilt)                                                         |
+
+Run one with `maestro --device <id> test .maestro/backup/<flow>.yaml`, passing the `--env` values in
+the header comment.
+
+### The iOS document picker cannot be driven
+
+The Files picker is a separate process. Maestro reads its hierarchy and can tap its chrome (Cancel
+works), but tapping a document — by element, double tap, or computed coordinates — never selects it,
+so every restore flow stops at that step on iOS. Use a device by hand for the iOS restore checks.

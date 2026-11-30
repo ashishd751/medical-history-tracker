@@ -17,6 +17,10 @@ export type AppErrorCode =
   | 'VALIDATION_FAILED'
   | 'IMPORT_INVALID'
   | 'BACKUP_CHECKSUM'
+  | 'BACKUP_FAILED'
+  | 'BACKUP_LOCKED'
+  | 'BACKUP_PASSPHRASE'
+  | 'STORAGE_FULL'
   | 'RECOGNITION_FAILED'
   | 'EXPORT_FAILED';
 
@@ -49,6 +53,10 @@ const userMessages: Record<AppErrorCode, string> = {
   VALIDATION_FAILED: strings.errors.unknown,
   IMPORT_INVALID: strings.errors.importInvalid,
   BACKUP_CHECKSUM: strings.errors.backupChecksum,
+  BACKUP_FAILED: strings.errors.backupFailed,
+  BACKUP_LOCKED: strings.errors.backupLocked,
+  BACKUP_PASSPHRASE: strings.errors.backupPassphrase,
+  STORAGE_FULL: strings.errors.storageFull,
   RECOGNITION_FAILED: strings.errors.unknown,
   EXPORT_FAILED: strings.errors.exportFailed,
 };

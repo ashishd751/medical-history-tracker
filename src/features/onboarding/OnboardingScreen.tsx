@@ -59,6 +59,7 @@ function toNumberOrNull(value: string): number | null {
 export function OnboardingScreen() {
   const router = useRouter();
   const { refresh, bmiPreset } = useSession();
+  const [restoring, setRestoring] = useState(false);
 
   const [step, setStep] = useState(0);
   const [name, setName] = useState('');
@@ -161,6 +162,27 @@ export function OnboardingScreen() {
 
   const heightUnit = unitSystem === 'imperial' ? strings.units.in : strings.units.cm;
   const weightUnit = unitSystem === 'imperial' ? strings.units.lb : strings.units.kg;
+
+  if (restoring) {
+    /* Kept as a guard only: the button below pushes `/restore?mode=onboarding`, so this branch is
+       unreachable unless a future change renders the wizard inline. */
+    return (
+      <AppScreen
+        title={strings.backup.restoreTitle}
+        onBack={() => setRestoring(false)}
+        testID="screen-onboarding-restore"
+      >
+        <View style={styles.body}>
+          <AppButton
+            label={strings.backup.chooseFile}
+            onPress={() => router.push('/restore?mode=onboarding')}
+            fullWidth
+            testID="onboarding-choose-backup"
+          />
+        </View>
+      </AppScreen>
+    );
+  }
 
   return (
     <AppScreen
@@ -330,6 +352,13 @@ export function OnboardingScreen() {
           />
         </View>
       </View>
+      <AppButton
+        label={strings.onboarding.haveBackup}
+        variant="quiet"
+        onPress={() => router.push('/restore?mode=onboarding')}
+        fullWidth
+        testID="onboarding-restore"
+      />
     </AppScreen>
   );
 }

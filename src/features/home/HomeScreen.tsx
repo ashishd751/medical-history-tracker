@@ -4,7 +4,8 @@ import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { requireRepositories } from '@/data';
-import { formatDisplayDate, todayIso } from '@/lib/dates';
+import { shouldRemindBackup } from '@/domain';
+import { formatDisplayDate, formatDisplayDateTime, todayIso } from '@/lib/dates';
 import { useSession } from '@/lib/session';
 import {
   AppBadge,
@@ -12,6 +13,7 @@ import {
   AppChip,
   AppEmptyState,
   AppListRow,
+  AppReminderCard,
   AppScreen,
   AppSectionHeader,
   AppSheet,
@@ -61,8 +63,23 @@ export function HomeScreen() {
     queryFn: () => requireRepositories().records.recent(id, 4),
     enabled: id !== '',
   });
+  // Counts and the backup stamp only: enough for the reminder, cheap enough for every Home render.
+  const backupState = useQuery({
+    queryKey: ['backup-state'],
+    queryFn: () => {
+      const repositories = requireRepositories();
+      return {
+        recordCount: repositories.backup.counts().record ?? 0,
+        lastBackupAt: repositories.settings.getSettings().lastBackupAt,
+        // Read here rather than in render: the reminder compares against "now", and a render must
+        // stay pure for the React Compiler.
+        now: Date.now(),
+      };
+    },
+  });
 
   const [showAllMedications, setShowAllMedications] = useState(false);
+  const [reminderDismissed, setReminderDismissed] = useState(false);
 
   if (!personId) {
     return (
@@ -90,6 +107,30 @@ export function HomeScreen() {
         bmiPreset={bmiPreset}
         testID="snapshot-card"
       />
+
+      {/* In-app reminder (never a notification): shown when records exist and the last backup is
+          missing or over 30 days old. "Later" hides it until the next launch. */}
+      {backupState.data &&
+      !reminderDismissed &&
+      shouldRemindBackup({
+        recordCount: backupState.data.recordCount,
+        lastBackupAt: backupState.data.lastBackupAt,
+        now: backupState.data.now,
+      }) ? (
+        <AppReminderCard
+          title={strings.backup.reminderTitle}
+          message={
+            backupState.data.lastBackupAt === null
+              ? strings.backup.reminderBody
+              : strings.backup.reminderOld(formatDisplayDateTime(backupState.data.lastBackupAt))
+          }
+          actionLabel={strings.backup.reminderAction}
+          onAction={() => router.push('/backup')}
+          dismissLabel={strings.backup.reminderLater}
+          onDismiss={() => setReminderDismissed(true)}
+          testID="backup-reminder"
+        />
+      ) : null}
 
       {people.data && people.data.length > 1 ? (
         <View style={styles.chips}>
@@ -183,8 +224,8 @@ export function HomeScreen() {
         <AppButton
           label={strings.home.backup}
           variant="secondary"
-          disabled
-          onPress={() => undefined}
+          onPress={() => router.push('/backup')}
+          testID="home-backup"
         />
       </View>
       <AppText variant="caption" color="muted">

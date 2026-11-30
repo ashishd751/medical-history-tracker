@@ -7,6 +7,7 @@
  */
 import type { AppDatabase } from '../db';
 import { type AttachmentRepository, createAttachmentRepository } from './attachmentRepository';
+import { type BackupRepository, createBackupRepository } from './backupRepository';
 import { defaultRepositoryDeps, type RepositoryDeps } from './deps';
 import { createDoctorRepository, type DoctorRepository } from './doctorRepository';
 import { createExportRepository, type ExportRepository } from './exportRepository';
@@ -30,6 +31,8 @@ export interface AppRepositories {
   readonly profile: ProfileRepository;
   /** The bulk read behind the PDF export (Phase 4). */
   readonly exports: ExportRepository;
+  /** Whole-database reads and the transactional Replace/Merge writes (Phase 5). */
+  readonly backup: BackupRepository;
 }
 
 export function createRepositories(
@@ -52,5 +55,6 @@ export function createRepositories(
     // The profile reads through the same repositories so its queries cannot drift from theirs.
     profile: createProfileRepository(db, { people, measurements, medications }),
     exports: createExportRepository(db),
+    backup: createBackupRepository(db, deps),
   };
 }

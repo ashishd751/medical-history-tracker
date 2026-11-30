@@ -259,6 +259,10 @@ PKG=com.ashishd751.medicalhistory
 adb shell am force-stop $PKG
 mkdir -p /tmp/androiddb
 adb exec-out run-as $PKG cat files/SQLite/medical-history.db > /tmp/androiddb/medical-history.db
+# Pull the WAL as well: a transaction committed just before the force-stop lives there, and a copy
+# of the main file alone reads as the old data (this cost a confusing "the restore did nothing" in
+# Phase 5). Delete the pair before pushing a fresh database.
+adb exec-out run-as $PKG cat files/SQLite/medical-history.db-wal > /tmp/androiddb/medical-history.db-wal
 /usr/bin/sqlite3 /tmp/androiddb/medical-history.db < /tmp/seed.sql
 adb shell "run-as $PKG sh -c 'cat > /data/user/0/$PKG/files/SQLite/medical-history.db'" \
   < /tmp/androiddb/medical-history.db
@@ -384,3 +388,68 @@ Run each item on **both** platforms and record the result (the Phase 4 results a
     always white and print-sized, whatever the theme.
 12. **Regression smoke.** Section 9's five-minute smoke, plus a Phase 3 record that changes weight
     still shows the "Profile updated" sheet.
+
+## 13. Manual checklist — backup and restore (Phase 5)
+
+Run every item on **both** the iOS simulator and the Android emulator and write the result in
+`docs/PHASE5-PROGRESS.md`. Two items need two devices; everything else can be done on one by clearing
+the app's data.
+
+### 13a. Moving a backup between devices (the host is the relay)
+
+1. Seed both devices with synthetic data: `node scripts/seed-export-demo.mjs` (see section 7a), then
+   attach two files to one record so the archive carries bytes.
+2. Create a backup on the **source** device (Home → Back up → Create backup) and cancel the share
+   sheet.
+3. Pull the archive to the host:
+   - Android: `adb shell run-as com.ashishd751.medicalhistory cat cache/backups/<file>.zip > out.zip`
+   - iOS: `cp "$(xcrun simctl get_app_container booted com.ashishd751.medicalhistory data)/Library/Caches/backups/<file>.zip" out.zip`
+4. Inspect it before trusting it:
+   `unzip -l out.zip`, `unzip -p out.zip manifest.json | python3 -m json.tool`,
+   `unzip -p out.zip data.json | head -c 400`, and check a file with
+   `unzip -p out.zip attachments/<person>/<record>/<file> | shasum -a 256` against the manifest.
+   There must be **no** `record_fts`, `settings.recordDraft` or `settings.activePersonId` in
+   `data.json`.
+5. Push it to the **target** device: Android `adb push out.zip /sdcard/Download/` (pick it from
+   Downloads); iOS drag the zip onto the Simulator window and save it to "On My iPhone".
+6. On the target: Home → Back up → Restore a backup → choose the file → the preview must match the
+   manifest's counts → Replace (or Merge) → the result summary → Home shows the data.
+
+### 13b. The checklist
+
+1. **Create.** The counts on the Backup screen match the database (`SELECT COUNT(*)` on `record` and
+   `attachment`). After Create, the share sheet offers `medical-history-backup-YYYYMMDD-HHmm.zip`;
+   cancel it and the screen says "Last backup created …".
+2. **Inspect on the host.** Section 13a step 4.
+3. **Replace on the same phone.** Delete a record, restore Replace, the record returns; profile,
+   settings and attachment hashes match what the host saw.
+4. **New phone.** `adb shell pm clear com.ashishd751.medicalhistory` (Android) or uninstall + reinstall
+   the dev build (iOS). Open the app, choose **"I already have a backup"**, restore, and land on Home
+   with everything and no onboarding.
+5. **Merge.** Into a phone that already holds some of the same records plus extra ones: no duplicates,
+   and the added/skipped counts in the summary are right.
+6. **Cross-platform.** iOS → Android and Android → iOS; record counts, attachment hashes, profile and
+   the unit setting survive.
+7. **Rejections, each with nothing changed (verify with row counts):** a flipped byte, a truncated
+   zip, a PDF renamed `.zip`, a zip containing `../evil`, and a backup claiming a future
+   `schemaVersion`. Every one shows a friendly message and `SELECT COUNT(*)` is unchanged.
+8. **Kill during import.** Force-stop the app mid-import of a large backup and relaunch: the data is
+   entirely old or entirely new, never half.
+9. **Search after restore.** Searching a symptom mid-word (`heada` for "headache") still finds records.
+10. **Volume.** 1,000 records and 100 attachments: record the time for Create and for Replace, that
+    the UI stays responsive, and that the app does not crash.
+11. **Passphrase (only if it ships).** A wrong password gives its own message; an archive made on one
+    OS opens on the other (ADR-059 is explicit that this is unverified).
+12. **Reminder card.** With no backup it appears on Home; edit `settings.lastBackupAt` to more than 30
+    days ago (`update app_setting set value = '<ms-31-days>'`) and it appears again after a relaunch;
+    after a backup it is gone. It is a card, never a notification.
+13. **Appearance and sizes.** iOS dark and light with accessibility XL text, Android light at 360 dp
+    with font scale 1.3: the Backup screen and the restore wizard do not clip, including with the
+    keyboard open on the password field.
+14. **Regression smoke.** Section 9, plus: attach an image and delete the record; export a PDF; a
+    Phase 3 weight change still shows the "Profile updated" sheet; and generated archives are gone
+    from the cache after a relaunch.
+
+**What cannot be automated.** The system document picker is outside the app's accessibility tree on
+both platforms, so "choose the zip from Files/Downloads" is a manual step; a Maestro flow can cover
+Home → Back up → Create → share sheet → cancel only.

@@ -24,6 +24,7 @@ export {
   attachmentPathsOf,
   type AttachmentRepository,
 } from './attachmentRepository';
+export type { BackupRepository } from './backupRepository';
 export { type AppRepositories, createRepositories } from './createRepositories';
 export { defaultRepositoryDeps, type RepositoryDeps } from './deps';
 export { type DoctorInput, type DoctorRepository } from './doctorRepository';

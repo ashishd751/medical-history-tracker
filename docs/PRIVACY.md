@@ -45,6 +45,23 @@ The app never transmits anything, but exported PDFs and backup `.zip` files are 
 shared through WhatsApp, Drive, email or AirDrop they leave your control and may be copied into
 someone else's cloud. Treat them like a printed medical file.
 
+## What a backup file contains
+
+A backup is a **plain zip** of everything: every person, record, medication, test result,
+measurement, attached file and thumbnail, plus the settings that make the app look the same on a new
+phone (units, BMI preset, export preferences). It is not encrypted unless a password was set when it
+was created, and the manifest lists every file with its SHA-256.
+
+The app writes one archive into its **cache** (`cache/backups/`), clears it before writing the next
+one and again at every launch, so a generated archive does not outlive the session that produced it.
+The copy you keep is the one you saved from the share sheet; where that copy goes (AirDrop, Drive,
+WhatsApp, a folder in Files) is outside the app and outside this document. Treat the file like a
+paper folder of medical records, and set a password if it will leave the house (ADR-057, ADR-059).
+
+Imported archives are unpacked into `staging/` inside the app's documents directory, verified, then
+either swapped into place or deleted; the startup sweeper removes anything an interrupted import left
+behind.
+
 ## Exported PDFs in the cache
 
 The PDF export writes into the app's **cache** directory (`cache/exports/`), not the documents

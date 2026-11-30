@@ -1,0 +1,89 @@
+# Create a backup (Phase 5): Home → Back up → the summary → Create backup → share sheet → cancel.
+#
+# Run with:
+#   maestro --device <id> test \
+#     --env RECORDS="8" \
+#     .maestro/backup/create-backup.yaml
+#
+# What this covers: the reminder card or the Back up button reaches the Backup screen, the screen
+# reports the real record count and "No backup has been created yet", pressing Create builds the
+# archive and hands it to the share sheet with the expected file name, and dismissing the sheet
+# leaves the user on the Backup screen with "Last backup created …".
+#
+# What it cannot cover: restoring. The document picker is a system surface (Files on iOS,
+# DocumentsUI on Android) that Maestro cannot see into, so picking a zip is a manual step (see
+# docs/TESTING.md section 13).
+appId: com.ashishd751.medicalhistory
+---
+# Start from a known place: relaunch the app. State is preserved — this is not "clear data".
+- launchApp
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible:
+        id: 'tab-home'
+    commands:
+      - tapOn:
+          id: 'tab-home'
+      - waitForAnimationToEnd
+# The reminder card's own button is the shortest path while it is on screen.
+- runFlow:
+    when:
+      visible: 'Back up now'
+    commands:
+      - tapOn: 'Back up now'
+- runFlow:
+    when:
+      notVisible: 'What will be included'
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: 'home-backup'
+          direction: DOWN
+          centerElement: true
+          speed: 80
+          timeout: 30000
+      - tapOn:
+          id: 'home-backup'
+- extendedWaitUntil:
+    visible: 'What will be included'
+    timeout: 15000
+# The counts come from the database, so a seeded device reports them here.
+- assertVisible: '${RECORDS}'
+- assertVisible: 'Size'
+- runFlow:
+    when:
+      visible: 'No backup has been created yet.'
+    commands:
+      - assertVisible: 'No backup has been created yet.'
+- takeScreenshot: backup-screen
+- tapOn:
+    id: 'backup-create'
+- extendedWaitUntil:
+    visible: 'medical-history-backup-.*\.zip'
+    timeout: 60000
+- takeScreenshot: backup-share-sheet
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      # The sheet slides in; tapping the dimmed area before it settles does nothing.
+      - extendedWaitUntil:
+          visible: 'Copy'
+          timeout: 15000
+      - waitForAnimationToEnd
+      - tapOn:
+          point: '50%,10%'
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - extendedWaitUntil:
+          visible: 'Sharing 1 file'
+          timeout: 15000
+      - waitForAnimationToEnd
+      - pressKey: Back
+- extendedWaitUntil:
+    visible: 'Last backup created.*'
+    timeout: 15000
+- takeScreenshot: backup-created

@@ -1,5 +1,6 @@
 export * from './age';
 export * from './attachments';
+export * from './backup';
 export * from './bloodPressure';
 export * from './bmi';
 export * from './export';

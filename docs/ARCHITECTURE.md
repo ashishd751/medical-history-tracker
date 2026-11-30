@@ -154,6 +154,30 @@ src/data/repositories/exportRepo    six batched reads, chunked at 500 ids, no ca
 - An export is a file in `cache/exports/`, renamed `medical-history-<person>-YYYYMMDD.pdf`, cleared at
   launch and before every new one (ADR-049).
 
+## Backup and migration (Phase 5)
+
+One archive per backup: `manifest.json` (format and schema versions, counts, every file's size and
+SHA-256), `data.json` (one array per table, rows keyed by **SQL column names**) and the attachment and
+thumbnail files at their stored relative paths. `src/domain/backup/tables.ts` is the one descriptor of
+what travels, and `backupDrift.test.ts` fails when a migrated column is missing from it (ADR-052).
+
+- **Writing:** `createBackup` reads every row, copies each existing file into `staging/<id>/`, writes
+  the two JSON files, zips the staging folder into `cache/backups/`, sets `lastBackupAt` and opens the
+  share sheet. A file that has gone missing does not stop the backup: the row travels and the gap is
+  recorded in `manifest.missingFiles` (ADR-057).
+- **Reading:** `inspectBackup` checks every entry name before extracting anything, refuses a newer
+  format or schema, validates both JSON files with Zod, recomputes `dataSha256`, verifies every listed
+  file, and only then reports what the archive holds. It extracts **once** into `staging/<id>/` and
+  hands that folder to the next step (ADR-055).
+- **Writing it into the database:** `applyRestore` swaps `attachments/` and `thumbs/` by renaming
+  directories, runs `replaceAll` (one transaction, FTS rebuilt inside it), and restores the old folders
+  on any failure. Merge inserts only ids that are new and copies only their files (ADR-054, ADR-056).
+- Afterwards: the attachment sweeper, the active person, `onboardedAt`, `lastBackupAt`, and
+  `session.refresh()` so Home, Records and Profile re-read.
+
+`src/features/backup/` holds the services and screens; the reminder decision is pure
+(`shouldRemindBackup`) and its card lives in `src/ui` so Home does not import another feature.
+
 ## UI system
 
 - `src/ui/tokens.ts` owns colour, spacing, radius and the type scale. Features never hard-code a size;

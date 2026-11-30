@@ -61,3 +61,17 @@ export function formatDisplayDate(value: string): string {
   const [, year, month, day] = match;
   return `${day}/${month}/${year}`;
 }
+
+const pad2 = (value: number): string => String(value).padStart(2, '0');
+
+/**
+ * A whole timestamp (epoch milliseconds) as `DD/MM/YYYY HH:mm` in the device's local calendar.
+ *
+ * Used for "last backup created": a timestamp is not a date-only value, so it is formatted from the
+ * local clock rather than stored as a date string (ADR-017). Never shown for a stored `YYYY-MM-DD`.
+ */
+export function formatDisplayDateTime(instant: number, now: Date = new Date(instant)): string {
+  return `${pad2(now.getDate())}/${pad2(now.getMonth() + 1)}/${now.getFullYear()} ${pad2(
+    now.getHours(),
+  )}:${pad2(now.getMinutes())}`;
+}

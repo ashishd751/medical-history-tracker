@@ -32,7 +32,9 @@ export function createMemoryFileSystem(seed: Record<string, string> = {}): Memor
   for (const [path, contents] of Object.entries(seed)) files.set(path, toBytes(contents));
 
   const under = (prefix: string): string[] =>
-    [...files.keys()].filter((path) => path === prefix || path.startsWith(`${prefix}/`));
+    prefix === ''
+      ? [...files.keys()]
+      : [...files.keys()].filter((path) => path === prefix || path.startsWith(`${prefix}/`));
 
   const port: MemoryFileSystem = {
     documentsUri: MEMORY_DOCUMENTS_URI,
@@ -53,11 +55,36 @@ export function createMemoryFileSystem(seed: Record<string, string> = {}): Memor
       files.set(relPath, toBytes(text));
     },
 
+    readText(relPath) {
+      const contents = files.get(relPath);
+      if (!contents) throw new Error(`No such file: ${relPath}`);
+      return new TextDecoder().decode(contents);
+    },
+
+    async copyWithin(fromRelPath, toRelPath) {
+      const source = files.get(fromRelPath);
+      if (!source) throw new Error(`No such file: ${fromRelPath}`);
+      files.set(toRelPath, source.slice());
+    },
+
     async move(fromRelPath, toRelPath) {
       const source = files.get(fromRelPath);
       if (!source) throw new Error(`No such file: ${fromRelPath}`);
       files.set(toRelPath, source);
       files.delete(fromRelPath);
+    },
+
+    async moveDir(fromRelDirPath, toRelDirPath) {
+      const moved = under(fromRelDirPath).filter((path) => path !== fromRelDirPath);
+      if (moved.length === 0) throw new Error(`No such directory: ${fromRelDirPath}`);
+      if (under(toRelDirPath).length > 0) throw new Error(`Destination exists: ${toRelDirPath}`);
+      for (const path of moved) {
+        const rest = path.slice(fromRelDirPath.length);
+        const contents = files.get(path);
+        if (!contents) continue;
+        files.set(`${toRelDirPath}${rest}`, contents);
+        files.delete(path);
+      }
     },
 
     remove(relPath) {
@@ -77,8 +104,12 @@ export function createMemoryFileSystem(seed: Record<string, string> = {}): Memor
 
     listDirs(relDirPath): string[] {
       const names = new Set<string>();
+      // The documents directory itself is the empty prefix; `listDirs('')` is how a caller asks
+      // "which top-level folders exist?", which the restore's directory swap depends on.
+      const prefix = relDirPath === '' ? '' : `${relDirPath}/`;
       for (const path of under(relDirPath)) {
-        const rest = path.slice(relDirPath.length + 1);
+        if (path === relDirPath || !path.startsWith(prefix)) continue;
+        const rest = path.slice(prefix.length);
         const slash = rest.indexOf('/');
         if (slash > 0) names.add(rest.slice(0, slash));
       }

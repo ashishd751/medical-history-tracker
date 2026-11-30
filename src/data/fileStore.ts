@@ -36,7 +36,13 @@ export interface FileSystemPort {
   /** Copies an absolute `file://` source into the store, creating parent directories. */
   copyIn(sourceUri: string, relPath: string): Promise<void>;
   writeText(relPath: string, text: string): void;
+  /** Reads the whole file as UTF-8; throws when it is missing or unreadable. */
+  readText(relPath: string): string;
+  /** Copies one stored file to another path inside the store, creating parent directories. */
+  copyWithin(fromRelPath: string, toRelPath: string): Promise<void>;
   move(fromRelPath: string, toRelPath: string): Promise<void>;
+  /** Renames a directory. The destination must not exist. */
+  moveDir(fromRelDirPath: string, toRelDirPath: string): Promise<void>;
   remove(relPath: string): void;
   removeDir(relDirPath: string): void;
   /** Every file below the directory, recursively, sorted by path. Empty when it does not exist. */
@@ -56,8 +62,20 @@ export interface FileStore {
   ensureDir(relDirPath: string): Result<true, AppError>;
   /** Copies a picked file in, then reports its size and checksum. */
   importFile(sourceUri: string, relPath: string): Promise<Result<ImportedFile, AppError>>;
+  /**
+   * Copies a file the store already holds to another relative path and reports its size and
+   * checksum. Used by a backup to stage attachment bytes without touching the originals (Phase 5).
+   */
+  copy(fromRelPath: string, toRelPath: string): Promise<Result<ImportedFile, AppError>>;
   writeText(relPath: string, text: string): Result<true, AppError>;
+  /** The file's UTF-8 text, or a friendly error when it is missing. */
+  readText(relPath: string): Result<string, AppError>;
   move(fromRelPath: string, toRelPath: string): Promise<Result<true, AppError>>;
+  /**
+   * Renames a directory. Used by a restore to swap `attachments/` into place (Phase 5, ADR-056).
+   * The destination must not exist — a caller that wants to keep the old one moves it first.
+   */
+  moveDir(fromRelDirPath: string, toRelDirPath: string): Promise<Result<true, AppError>>;
   remove(relPath: string): Promise<Result<true, AppError>>;
   /** Best effort: called after a commit, so a failure must not undo the database. */
   removeMany(relPaths: readonly string[]): Promise<void>;
@@ -124,6 +142,30 @@ export function createFileStore(port: FileSystemPort): FileStore {
       }
     },
 
+    readText(relPath) {
+      try {
+        return ok(port.readText(relPath));
+      } catch (error) {
+        return err(appError('FILE_NOT_FOUND', `Could not read ${relPath}.`, error));
+      }
+    },
+
+    async copy(fromRelPath, toRelPath) {
+      try {
+        const parent = parentOf(toRelPath);
+        if (parent) port.ensureDir(parent);
+        await port.copyWithin(fromRelPath, toRelPath);
+        const bytes = port.bytes(toRelPath);
+        if (bytes <= 0) {
+          port.remove(toRelPath);
+          return err(appError('FILE_WRITE_FAILED', `Copying ${fromRelPath} produced no bytes.`));
+        }
+        return ok({ relPath: toRelPath, bytes, sha256: await port.hash(toRelPath) });
+      } catch (error) {
+        return err(appError('FILE_WRITE_FAILED', `Could not copy ${fromRelPath}.`, error));
+      }
+    },
+
     async move(fromRelPath, toRelPath) {
       try {
         const parent = parentOf(toRelPath);
@@ -160,6 +202,23 @@ export function createFileStore(port: FileSystemPort): FileStore {
         port.removeDir(relDirPath);
       } catch (error) {
         logger.warn('Could not delete a directory', { relDirPath, error: String(error) });
+      }
+    },
+
+    async moveDir(fromRelDirPath, toRelDirPath) {
+      try {
+        const parent = parentOf(toRelDirPath);
+        if (parent) port.ensureDir(parent);
+        await port.moveDir(fromRelDirPath, toRelDirPath);
+        return ok(true);
+      } catch (error) {
+        return err(
+          appError(
+            'FILE_WRITE_FAILED',
+            `Could not move ${fromRelDirPath} to ${toRelDirPath}.`,
+            error,
+          ),
+        );
       }
     },
 
@@ -212,8 +271,18 @@ export function createExpoFileSystemPort(): FileSystemPort {
       file.writeSync(text);
     },
 
+    readText: (relPath) => fileFor(relPath).textSync(),
+
+    async copyWithin(fromRelPath, toRelPath) {
+      await fileFor(fromRelPath).copy(fileFor(toRelPath), { overwrite: true });
+    },
+
     async move(fromRelPath, toRelPath) {
       await fileFor(fromRelPath).move(fileFor(toRelPath), { overwrite: true });
+    },
+
+    async moveDir(fromRelDirPath, toRelDirPath) {
+      await dirFor(fromRelDirPath).move(dirFor(toRelDirPath));
     },
 
     remove(relPath) {

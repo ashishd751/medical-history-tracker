@@ -1191,3 +1191,174 @@ has no platform-specific branch.
 **Consequences.** Verified on both platforms by reading the rendered bounds: iOS
 `Doctor visit` y = 122–140, title y = 142–178, date and Edit both y = 207–227; Android 300–348,
 353–448, and 523–576 / 524–577. Home shows four chips plus "View all" with six medications seeded.
+
+## ADR-052 A backup is a zip of `data.json`, `manifest.json` and the files
+
+**Context.** Phase 5 has to move a family's whole history to a new phone with no server, no account
+and no OS backup (`android.allowBackup = false`, ADR-008). The archive must survive a schema change,
+be readable by a human with `unzip`, and never lose a column a later migration adds.
+
+**Decision.** One zip named `medical-history-backup-YYYYMMDD-HHmm.zip` (local time: the person
+reading the name is holding the phone) containing:
+
+- `manifest.json` — `formatVersion`, `appVersion`, `schemaVersion` (the database `user_version`),
+  `createdAt`, `counts` per table, `files` (`path`, `bytes`, `sha256`), `dataSha256`, `encrypted`,
+  and `missingFiles` (rows whose file was gone at backup time);
+- `data.json` — one array per table, **rows keyed by SQL column name**;
+- `attachments/…` and `thumbs/…` at their stored relative paths.
+
+`src/domain/backup/tables.ts` is the single descriptor of what travels: eight tables in
+foreign-key-safe order, with each column's type, nullability and the value an older archive gets
+(`whenMissing`). The reader (`backupRepository.readAll`) uses `SELECT *`, so a column a future
+migration adds lands in every new archive without touching the writer.
+
+**Excluded on purpose:** `record_fts` (derived; rebuilt with `rebuildSearchIndex` after an import,
+ADR-023), `settings.recordDraft` (a half-typed form is not history), `settings.activePersonId`
+(device state) and `settings.lastBackupAt` (it describes _this_ phone's backups). `onboardedAt`
+travels: it is a fact about the family's setup, and a restore sets it anyway if absent.
+`unitSystem`, `bmiPreset` and `exportPreferences` travel so the new phone looks like the old one.
+
+**Consequences.** `backupDrift.test.ts` fails when a table or column exists in the migrated database
+but not in the descriptor, which is what keeps the promise true for Phase 6's `ocr_text` and
+`handwriting_likely`. The archive is a plain zip: anyone holding it can read it, which is why
+`docs/PRIVACY.md` and the Backup screen both say so (ADR-057).
+
+## ADR-053 Version negotiation: an older archive is upgraded, a newer one is refused
+
+**Context.** `formatVersion` describes the container; `schemaVersion` describes the rows. A phone can
+receive an archive written by a newer build only by hand, but it will happen eventually.
+
+**Decision.** `checkBackupCompatibility` accepts an equal `formatVersion` and a `schemaVersion` less
+than or equal to this build's. An older schema is upgraded by validating each row against the column
+descriptor, whose `whenMissing` supplies exactly the value the migration used as its default (v3's
+`profile_excluded = 0` is the only case today). A newer `schemaVersion` or `formatVersion` is refused
+with "update the app" — never guessed at, because a column this build does not know could mean
+something different rather than nothing.
+
+Rows are validated by Zod objects built from the descriptor; unknown keys are stripped. That can only
+happen with a newer schema, which is refused first, so nothing is lost by stripping.
+
+**Consequences.** `manifestData.test.ts` proves the v2→v3 upgrade, a mandatory column's absence being
+rejected, and a newer version being refused before any row is read.
+
+## ADR-054 Merge adds by id and never overwrites
+
+**Context.** "Merge" has to mean something precise when the same person exists on both phones.
+
+**Decision.** `planMerge` inserts a row when its primary key is absent locally and skips it when it is
+present. Ids are UUIDv7 generated on the device that created the row, so a shared id means the same
+row; the local copy wins because this phone may have edited it. Parents are inserted before children.
+A child whose parent is neither in the archive nor on the phone makes the transaction fail, which
+rolls the whole merge back — a broken archive changes nothing.
+
+Attachment files are copied **only** for attachment rows that will be inserted. A skipped attachment
+keeps the file its existing row already points at (the path is derived from the same ids). The sweep
+afterwards deletes files no row references.
+
+**Consequences.** No duplicates, no silent overwrites, and a merge that cannot fail halfway
+(`restoreApply.test.ts`).
+
+## ADR-055 The archive is hostile input
+
+**Context.** A backup file can be sent by anyone. Zip-slip, a zip bomb and a hand-edited manifest are
+all one tap away.
+
+**Decision.** Four independent checks, in this order:
+
+1. `isSafeArchivePath` (whitelist per segment, no `..`, no absolute path, no backslash, no `%2e`,
+   ≤ 512 characters, ≤ 12 segments) runs on every entry name **before** extraction, and again on
+   every path in the manifest and on each attachment row;
+2. caps: ≤ 20,000 entries and ≤ 8 GiB uncompressed, refused before extraction;
+3. `react-native-zip-archive`'s own native guard rejects an unsafe entry as a second line of defence;
+4. Zod validates both JSON files, `dataSha256` is recomputed, and every listed file's size and
+   SHA-256 are verified before anything is written.
+
+Unknown extra entries are ignored; nothing from the archive is ever joined onto a directory before it
+passes check 1.
+
+**Consequences.** A truncated zip, a renamed PDF, a flipped byte and a `../evil` entry each produce
+`IMPORT_INVALID` or `BACKUP_CHECKSUM` with the staging folder removed and the database untouched
+(`restoreInspect.test.ts`).
+
+## ADR-056 Replace is one transaction, one directory swap, and a rollback
+
+**Context.** The database and the files must never disagree after an import. A phone that crashes
+mid-restore must come back either entirely old or entirely new.
+
+**Decision.** Replace moves `attachments/` and `thumbs/` into the staging folder, moves the archive's
+folders into place, then runs `replaceAll` — a single transaction that deletes and inserts every row
+and rebuilds the FTS index **inside** it. On success the staging folder (holding the old folders) is
+deleted; on any failure the new folders are moved back out and the old ones renamed into place.
+
+`movedIn` tracks only the folders the import installed, so a failure before the swap can never delete
+the user's only copy. If even the rollback fails, the staging folder is left for the startup sweeper
+rather than deleted.
+
+After the commit: `sweepAttachmentFiles`, the active person (kept if it survived, else the first
+person restored), `onboardedAt` if missing, `lastBackupAt = manifest.createdAt` (the archive just
+installed is the most recent backup this phone knows of), and `session.refresh()` in the screen.
+
+**Consequences.** `restoreApply.test.ts` proves a full round trip (every table and every file hash
+equal), a rollback on a foreign-key failure and a rollback on a failed directory rename.
+
+## ADR-057 Missing files, cache cleanup and what "last backup" means
+
+**Context.** Three small questions with no free answer: a row whose file has vanished, the archive
+left in the cache, and the fact that the share sheet reports nothing.
+
+**Decisions.**
+
+1. **Missing file at backup time:** the row still travels and the gap is listed in
+   `manifest.missingFiles`. A backup that silently dropped the row would lose data the person could
+   otherwise still re-attach; the Backup screen says how many files were missing.
+2. **Archive lifecycle:** archives live in `cache/backups`, are cleared before each new archive and at
+   every launch (`clearGeneratedArchivesAtStartup`), exactly like exported PDFs (ADR-049).
+3. **`lastBackupAt` is set when the archive is created and the share sheet is presented**, and the UI
+   labels it "Last backup created" — the only honest claim the platform allows. A failed share leaves
+   it set; a failed archive leaves it untouched.
+
+**Consequences.** `docs/PRIVACY.md` gains a paragraph; the reminder card (ADR-058) reads the same
+stamp.
+
+## ADR-058 The reminder is a card, not a notification
+
+**Context.** The app has no OS notifications (a non-negotiable), and a family that never moves phones
+still needs a nudge.
+
+**Decision.** `shouldRemindBackup` (pure, 30-day window) decides; Home renders `AppReminderCard` when
+records exist and the last archive is missing or older than 30 days. "Later" hides it for the session
+(component state, not storage), so it returns on the next launch only while the condition still holds.
+An empty database never reminds.
+
+**Consequences.** The reminder disappears on its own the first time Home re-reads after a backup,
+because `lastBackupAt` changed. No permission, no schedule, nothing outside the app.
+
+## ADR-059 Passphrase: AES-256 plumbed, and stated as unverified
+
+**Context.** `react-native-zip-archive` supports `zipWithPassword(…, 'AES-256')` and
+`unzipWithPassword`. A backup of medical history is worth protecting.
+
+**Decision.** The service accepts an optional `passphrase`, writes AES-256 and sets
+`manifest.encrypted`; the reader refuses an encrypted archive without a password (`BACKUP_LOCKED`) and
+maps a wrong one to `BACKUP_PASSPHRASE`. The Backup screen and the wizard both show an optional
+password field.
+
+**Status: not verified on a device.** The Phase 0 spike exercised `zip`/`unzip` only. Until the
+both-platforms and cross-platform check has run (create on iOS, restore on Android and the reverse,
+plus a wrong-password attempt), the feature is **not** to be claimed as working; if the round trip
+proves unclean the field is hidden and this ADR amended. The automated tests cover the plumbing (the
+passphrase reaches the archiver, the manifest records `encrypted`, a locked archive is refused) and
+the no-password path end to end.
+
+## ADR-060 Import limits and the blocked JS thread
+
+**Context.** Repository transactions are synchronous (ADR-020), so a large import blocks the JS thread
+and no progress indicator can animate during it.
+
+**Decision.** Inserts are batched (200 rows per statement, ~15 columns each) to stay far below
+SQLite's variable limit and keep the statement count in the dozens. Measured with `node:sqlite` on
+this machine: **5,000 records + 5,000 readings write in 697 ms and read in 29 ms (62 statements)**.
+The screens show the phase _before_ the transaction starts. The accepted limit is a backup of
+**5,000 records with attachments on a mid-range phone**, well beyond a family's ten years of visits;
+beyond that the app still works, it just blocks longer. The volume test caps the CI run at 10 s so a
+regression to per-row statements fails loudly.

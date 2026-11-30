@@ -43,6 +43,7 @@ export const strings = {
     welcome: 'Welcome',
     intro: 'Set up the profile this history belongs to. Everything stays on this device.',
     stepLabel: (step: number, total: number) => `Step ${step} of ${total}`,
+    haveBackup: 'I already have a backup',
     step1Title: 'About you',
     name: 'Name',
     namePlaceholder: 'Full name',
@@ -421,6 +422,82 @@ export const strings = {
       very_high: 'Very high',
     },
   },
+  /** Phase 5 (FR-12): backup, restore and the reminder. */
+  backup: {
+    title: 'Back up',
+    intro:
+      'A backup is one file holding every person, record and attachment. It stays on this phone until you share it.',
+    included: 'What will be included',
+    people: (count: number) => (count === 1 ? '1 person' : `${count} people`),
+    records: (count: number) => (count === 1 ? '1 record' : `${count} records`),
+    attachments: (count: number) => (count === 1 ? '1 attachment' : `${count} attachments`),
+    files: (count: number) => (count === 1 ? '1 file' : `${count} files`),
+    approximateSize: (size: string) => `About ${size}`,
+    sizeBytes: (bytes: number) => {
+      if (bytes < 1024) return `${bytes} B`;
+      const kb = bytes / 1024;
+      if (kb < 1024) return `${kb < 10 ? kb.toFixed(1) : Math.round(kb)} KB`;
+      const mb = kb / 1024;
+      if (mb < 1024) return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`;
+      return `${(mb / 1024).toFixed(1)} GB`;
+    },
+    lastBackup: (when: string) => `Last backup created ${when}.`,
+    neverBackedUp: 'No backup has been created yet.',
+    peopleLabel: 'People',
+    recordsLabel: 'Records',
+    attachmentsLabel: 'Attachments',
+    sizeLabel: 'Size',
+    create: 'Create backup',
+    phase: (phase: string) => phase,
+    phases: {
+      reading: 'Reading the database…',
+      stagingFiles: 'Collecting attachment files…',
+      writing: 'Writing the backup…',
+      zipping: 'Compressing the archive…',
+      sharing: 'Opening the share sheet…',
+      verifying: 'Checking the archive…',
+      sweeping: 'Finishing up…',
+    },
+    created: (name: string) => `${name} is ready.`,
+    shareUnavailable:
+      'This device has no share sheet. The archive is in the app’s cache until the app restarts.',
+    missingFiles: (count: number) =>
+      count === 1
+        ? '1 attachment file was missing and is not in the backup; its record is.'
+        : `${count} attachment files were missing and are not in the backup; their records are.`,
+    privacy:
+      'A backup holds your family’s medical history. Share it only with yourself, and keep the password if you set one.',
+    passphraseLabel: 'Password (optional)',
+    passphraseHelp: 'Protects the file. You will need this password to restore it.',
+    restoreTitle: 'Restore a backup',
+    restoreIntro: 'Look inside a backup file before anything on this phone changes.',
+    chooseFile: 'Choose a backup file',
+    previewTitle: 'What this backup holds',
+    previewCreated: 'Created',
+    previewVersion: 'From app version',
+    previewOlderSchema: 'This backup was written by an older version and will be upgraded.',
+    modeTitle: 'How should it be restored?',
+    replace: 'Replace everything',
+    merge: 'Merge',
+    replaceHint: 'Removes everything on this phone and puts the backup in its place.',
+    mergeHint: 'Adds what is missing and keeps what is already here.',
+    replaceConfirmTitle: 'Replace everything on this phone?',
+    replaceConfirmBody:
+      'Your records, people and attached files on this phone will be deleted. Create a backup first if you are unsure.',
+    mergeSummary: (added: number, skipped: number) =>
+      `${added} added, ${skipped} already on this phone.`,
+    doneTitle: 'Backup restored',
+    doneRecords: (records: number, files: number) =>
+      `${records === 1 ? '1 record' : `${records} records`} and ${
+        files === 1 ? '1 file' : `${files} files`
+      } restored.`,
+    reminderTitle: 'Keep a copy of your records',
+    reminderBody:
+      'Everything is only on this phone. A backup file lets you move it to a new phone or recover it.',
+    reminderOld: (when: string) => `Last backup: ${when}.`,
+    reminderAction: 'Back up now',
+    reminderLater: 'Later',
+  },
   errors: {
     unknown: 'Something went wrong. Please try again.',
     fileNotFound: 'That file could not be found on this device.',
@@ -430,6 +507,10 @@ export const strings = {
     permissionDenied: 'Permission was denied. You can change this in system settings.',
     importInvalid: 'That backup file could not be read. Nothing was changed.',
     backupChecksum: 'The backup file is damaged or incomplete. Nothing was changed.',
+    backupFailed: 'The backup could not be created. Please try again.',
+    backupLocked: 'This backup is protected by a password.',
+    backupPassphrase: 'That password does not open this backup. Nothing was changed.',
+    storageFull: 'There is not enough free space. Free up some space and try again.',
     exportFailed: 'The PDF could not be created. Please try again.',
   },
 } as const;

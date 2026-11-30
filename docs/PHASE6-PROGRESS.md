@@ -38,25 +38,31 @@ first unticked box is where work resumes.
 
 ## Where this session stopped
 
-The domain half of Phase 6 is done and committed; **nothing was exercised on a device this session**,
-so T2, T3, T4 and T9 to T15 are untouched and every device-dependent claim in this file is absent on
-purpose rather than assumed.
+Done and committed: **T6, T7, T9, T10** (domain contract, parsers, OCR port, scan service) plus T1
+(restore journal) and its device checks. **T11 is the next task and the one that makes the feature
+visible** — everything it consumes now exists behind it.
 
-Next session, in order:
+T11 is a single, large task; do it in this order so the app is never left half-wired:
 
-1. **T2, T3, T4** — the Part A device debts. Boot the simulator and the emulator per
-   `docs/TESTING.md`, then work T9/T11 of `PHASE5-PROGRESS.md` and items 2, 3, 4, 7, 11, 12 of
-   `PHASE4-PROGRESS.md`. Item 8 (kill during import) can now be tested against the journal: it is the
-   one defect Part A was blocked on, and the crash tests in `restoreCrash.test.ts` describe the states
-   to reproduce by hand.
-2. **T9** — `src/platform/ocrEngine.ts` over `expo-ai-kit` (read the installed typings first:
-   `recognizeText` returns `{ text, blocks }`, blocks have `lines` with normalised bounds), the
-   all-pages PDF renderer next to the existing first-page one, and the fakes.
-3. **T10** — the scan service, then **T11** the screens.
+1. **Wiring** — `src/features/records/scan/scanDeps.ts` building `{ attachments, engine, pdf, files }`
+   from the real implementations (the same pattern as `backupDeps.ts`), plus `strings.scan.*` already
+   in place.
+2. **Entry** — `AddSheetContent` gains an `onUpload` prop; the card stops being disabled and the kind
+   chooser (`AppChoiceGrid`: lab report / prescription / something else) opens before the picker.
+   `app/` gets `/scan` and the Add sheet navigates to it with `personId` + a fresh `draftId`.
+3. **Processing** — the screen runs `scanDocument` with `onProgress`/`isCancelled`, shows the phase
+   copy (including Android's one-time model install), and on failure offers
+   "Attach the file and fill in manually" and Cancel.
+4. **Review** — the existing `RecordFormScreen` gains an optional extraction: banner, Check chips per
+   field (`pendingCheckKeys`), pinned `AppZoomableImage` preview, collapsible recognised text, save
+   gate via `AppDialog`, discard confirmation on back.
+5. **Save** — rows carry `source: 'ocr'`, `reviewed_at` on confirmed values, `ocr_text` capped; the
+   attachment moves through `attachmentService.moveIntoPlace`; blood group goes through
+   `needsBloodTypeConfirmation`.
+6. **Tests** — component tests for the chips/gate/dialog, then the 14-item device checklist.
 
-Two things to settle before T11: **vitals from a prescription** (assumption 3) and **where the prefill
-lives** — ADR-062 assumes the record draft, which means the draft schema gains an extraction key and
-the sweeper's `readDraftStaging` must keep protecting the staged file.
+Still deliberately open from earlier sessions: T2/T3 (Phase 4/5 device items), T4 (PDF pagination
+proof), T8 (formulary), T12–T15.
 
 ## Device results (this session) — ADR-061 recovery on the real file system
 

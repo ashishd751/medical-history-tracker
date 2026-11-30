@@ -30,12 +30,17 @@ export const ANALYTE_DICTIONARY: AnalyteDictionary = analytesJson;
  * various dashes become spaces, so `HbA1c : 5.4 % (4.0-5.6)` and `HBA1C 5.4% 4.0–5.6` agree.
  */
 export function normalizeOcrLine(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/[–—−]/g, '-')
-    .replace(/[^a-z0-9µ%^/.<>\- ]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+  return (
+    text
+      .toLowerCase()
+      .replace(/[–—−]/g, '-')
+      // A comma between digits is a thousands separator ("240,000.00") and must survive; any other
+      // comma is punctuation (and a space keeps the words apart).
+      .replace(/,(?!\d)/g, ' ')
+      .replace(/[^a-z0-9µ%^/.,<>\- ]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+  );
 }
 
 export interface LabelMatch {

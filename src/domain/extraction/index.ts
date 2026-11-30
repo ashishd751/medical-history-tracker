@@ -6,5 +6,6 @@ export * from './frequency';
 export * from './labParser';
 export * from './prescriptionParser';
 export * from './result';
+export * from './rows';
 export * from './thresholds';
 export * from './types';

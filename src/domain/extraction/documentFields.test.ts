@@ -2,6 +2,9 @@
  * @jest-environment node
  */
 import {
+  isBareFacilityWord,
+  parseFacility,
+  parsePatientName,
   readBloodGroup,
   readDate,
   readDoctorName,
@@ -23,6 +26,12 @@ describe('readDate', () => {
     expect(readDate('Reported 2026-11-02')).toBe('2026-11-02');
     expect(readDate('02 Nov 2026')).toBe('2026-11-02');
     expect(readDate('Nov 2, 2026')).toBe('2026-11-02');
+  });
+
+  it('reads the day-first named-month form laboratories print', () => {
+    // A real Lupin report writes "Collected : 29/Nov/2026 09:20", which used to be skipped.
+    expect(readDate('Collected : 29/Nov/2026 09:20')).toBe('2026-11-29');
+    expect(readDate('29-Nov-2026')).toBe('2026-11-29');
   });
 
   it('rejects a date the calendar does not have', () => {
@@ -89,5 +98,54 @@ describe('readPatientName', () => {
 
   it('never captures the doctor', () => {
     expect(readPatientName('Dr. A. Synthetic')).toBeNull();
+  });
+
+  it('never captures the employer or the test name printed beside it', () => {
+    expect(readPatientName('Client Name : Synthetic Employer')).toBeNull();
+    expect(readPatientName('Test Name : Synthetic Marker')).toBeNull();
+  });
+});
+
+describe('the header fields a real letterhead splits over two lines', () => {
+  it('reads the name from the line under a bare `Name` label', () => {
+    const lines = [
+      { text: 'Patient Information', page: 1, confidence: 0.95, bounds: null },
+      { text: 'Name', page: 1, confidence: 0.95, bounds: null },
+      { text: ': Mr. Synthetic Person', page: 1, confidence: 0.95, bounds: null },
+    ];
+    expect(parsePatientName(lines, 'apple-vision')?.value).toBe('Synthetic Person');
+  });
+
+  it('rejects a bare `DIAGNOSTICS®` instead of showing it as the facility', () => {
+    expect(readFacilityName('DIAGNOSTICS®')).toBeNull();
+    expect(isBareFacilityWord('DIAGNOSTICS®')).toBe(true);
+  });
+
+  it('joins a letterhead the engine split in two, and drops the trademark sign', () => {
+    const lines = [
+      { text: 'LUPIN', page: 1, confidence: 0.95, bounds: null },
+      { text: 'DIAGNOSTICS®', page: 1, confidence: 0.95, bounds: null },
+    ];
+    expect(parseFacility(lines, 'apple-vision')?.value).toBe('LUPIN DIAGNOSTICS');
+  });
+
+  it('does not join a bare word to the previous line unless it is a name', () => {
+    const lines = [
+      { text: 'Result', page: 1, confidence: 0.95, bounds: null },
+      { text: 'Laboratory', page: 1, confidence: 0.95, bounds: null },
+    ];
+    // "Result Laboratory" is not a letterhead; leaving it blank beats inventing one.
+    expect(parseFacility(lines, 'apple-vision')).toBeNull();
+  });
+
+  it('rejects a corporate registration footer that happens to contain a keyword', () => {
+    expect(
+      readFacilityName('Reg. & Corp. Office: Synthetic Diagnostics Limited), 3rd Floor'),
+    ).toBeNull();
+  });
+
+  it('rejects the laboratory’s placeholder reference doctor', () => {
+    expect(readDoctorName('Dr.SELF')).toBeNull();
+    expect(readDoctorName('Dr. A. Synthetic')).toBe('Dr. A. Synthetic');
   });
 });

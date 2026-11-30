@@ -49,7 +49,12 @@
       "id": "mchc",
       "name": "MCHC",
       "unit": "g/dL",
-      "aliases": ["mchc", "mean corpuscular haemoglobin concentration"]
+      "aliases": [
+        "mchc",
+        "mean corpuscular haemoglobin concentration",
+        "mean corpuscular hb concentration",
+        "mean corpuscular hb"
+      ]
     },
     { "id": "rdw", "name": "RDW", "unit": "%", "aliases": ["rdw", "red cell distribution width"] },
     {

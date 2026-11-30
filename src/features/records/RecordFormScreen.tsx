@@ -56,6 +56,14 @@ import { ScanReviewSection } from './scan/ScanReviewSection';
 const MAX = MAX_ATTACHMENTS_PER_RECORD;
 
 /**
+ * How old a draft must be before the form says "Unsaved draft restored."
+ *
+ * A scan writes the draft and opens the form a moment later; announcing a restore there would be
+ * noise. A minute is well past the navigation and well short of "the last time I used this".
+ */
+const DRAFT_RESUME_NOTICE_MS = 60_000;
+
+/**
  * Create or edit a record.
  *
  * The record, its medications, its readings, its vitals and its attachments are one form and one
@@ -83,6 +91,7 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
     draftId: string;
     staged: readonly StagedAttachment[];
     scan: DraftScan | null;
+    draftWrittenAt: number | null;
   }>(() => {
     if (detail) {
       const doctor = detail.record.doctorId
@@ -94,6 +103,7 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
         draftId: uuidv7(),
         staged: [],
         scan: null,
+        draftWrittenAt: null,
       };
     }
     if (recordId) {
@@ -103,6 +113,7 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
         draftId: uuidv7(),
         staged: [],
         scan: null,
+        draftWrittenAt: null,
       };
     }
     const draft = parseDraft(requireRepositories().settings.getRecordDraft());
@@ -114,6 +125,7 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
         draftId: draft.draftId ?? uuidv7(),
         staged: draft.attachments,
         scan: draft.scan ?? null,
+        draftWrittenAt: draft.writtenAt ?? null,
       };
     }
     return {
@@ -122,6 +134,7 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
       draftId: uuidv7(),
       staged: [],
       scan: null,
+      draftWrittenAt: null,
     };
   }, [detail, recordId, unitSystem]);
 
@@ -142,9 +155,14 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
   });
 
   const [leaveOpen, setLeaveOpen] = useState(false);
-  const [banner, setBanner] = useState<string | null>(
-    bootstrap.fromDraft ? strings.recordForm.draftRestored : null,
-  );
+  const [banner, setBanner] = useState<string | null>(() => {
+    // "Restored" is a claim about a past session. A draft written moments ago (by a scan, or by
+    // this form before a reload) is not something the user needs to be told about.
+    if (!bootstrap.fromDraft) return null;
+    const writtenAt = bootstrap.draftWrittenAt;
+    if (writtenAt !== null && Date.now() - writtenAt < DRAFT_RESUME_NOTICE_MS) return null;
+    return strings.recordForm.draftRestored;
+  });
   const [staged, setStaged] = useState<readonly StagedAttachment[]>(bootstrap.staged);
   const [removedIds, setRemovedIds] = useState<readonly string[]>([]);
   const [attachmentsTouched, setAttachmentsTouched] = useState(bootstrap.staged.length > 0);
@@ -192,7 +210,14 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
     const timer = setTimeout(() => {
       requireRepositories().settings.saveRecordDraft(
         // The scan travels with the draft so a kill during review keeps the chips and the gate.
-        JSON.stringify({ recordId: recordId ?? null, draftId, values, attachments: staged, scan }),
+        JSON.stringify({
+          recordId: recordId ?? null,
+          draftId,
+          values,
+          attachments: staged,
+          scan,
+          writtenAt: Date.now(),
+        }),
       );
     }, 400);
     return () => clearTimeout(timer);

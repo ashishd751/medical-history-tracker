@@ -41,6 +41,8 @@ export interface DraftPayload {
   readonly attachments: readonly StagedAttachment[];
   /** Present only while a scan is being reviewed; absent for a draft typed by hand. */
   readonly scan?: DraftScan | null;
+  /** When this draft was last written, so a fresh one is not announced as "restored". */
+  readonly writtenAt?: number | null;
 }
 
 function toNumber(value: string): number | null {
@@ -240,6 +242,7 @@ export function parseDraft(raw: string | null): DraftPayload | null {
       values: { ...EMPTY_RECORD_FORM, ...candidate.values },
       attachments,
       scan: candidate.scan === undefined ? null : parseScan(candidate.scan, attachments),
+      writtenAt: typeof candidate.writtenAt === 'number' ? candidate.writtenAt : null,
     };
   } catch {
     return null;

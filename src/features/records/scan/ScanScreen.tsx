@@ -92,6 +92,7 @@ export function ScanScreen({ source, kind }: ScanScreenProps) {
           const kept = persistDraft({
             recordId: null,
             draftId,
+            writtenAt: Date.now(),
             values: prefillFromExtraction(outcome.extraction),
             attachments: outcome.staged,
             scan: first
@@ -150,6 +151,7 @@ export function ScanScreen({ source, kind }: ScanScreenProps) {
     const kept = persistDraft({
       recordId: null,
       draftId,
+      writtenAt: Date.now(),
       values: emptyForm(),
       attachments: failure?.staged ?? [],
       scan: null,

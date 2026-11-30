@@ -36,8 +36,9 @@ jest.mock('./scanService', () => ({
 
 const mockReplace = jest.fn();
 const mockBack = jest.fn();
+const mockPush = jest.fn();
 // One stable object, like the real `useRouter()`: a fresh object per call would re-run the effect.
-const mockRouter = { replace: mockReplace, back: mockBack, push: jest.fn() };
+const mockRouter = { replace: mockReplace, back: mockBack, push: mockPush };
 jest.mock('expo-router', () => ({
   useRouter: () => mockRouter,
 }));
@@ -109,7 +110,9 @@ describe('ScanScreen', () => {
     });
 
     await renderScreen();
-    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/record/new'));
+    // Leaving `/scan` first and opening the form a beat later is what iOS needs (see ScanScreen).
+    await waitFor(() => expect(mockBack).toHaveBeenCalled());
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/record/new'), { timeout: 3000 });
 
     const [deps, request] = mockScanDocument.mock.calls[0] ?? [];
     expect(request).toMatchObject({
@@ -143,7 +146,8 @@ describe('ScanScreen', () => {
     expect(screen.getByText(strings.errors.recognitionNoText)).toBeOnTheScreen();
 
     await press('scan-attach');
-    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/record/new'));
+    await waitFor(() => expect(mockBack).toHaveBeenCalled());
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/record/new'), { timeout: 3000 });
 
     const draft = JSON.parse(String(mockSaveDraft.mock.calls[0]?.[0]));
     expect(draft.scan).toBeNull();

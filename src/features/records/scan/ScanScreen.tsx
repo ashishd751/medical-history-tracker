@@ -53,6 +53,22 @@ function persistDraft(payload: DraftPayload): boolean {
   return requireRepositories().settings.saveRecordDraft(JSON.stringify(payload)).ok;
 }
 
+/**
+ * Leaves `/scan` and then opens the record form, rather than swapping straight to it.
+ *
+ * On iOS, navigating directly from `/scan` to `/record/new` right after a picker returned left the
+ * root view mounted but empty: no JS error, no crash, just a blank screen (reproduced on the
+ * simulator with both the photo picker and the document picker; plain `back()` was fine). Returning
+ * to the tabs first and opening the form a beat later is stable, and it is the same route the
+ * "Fill in manually" button takes. Android is unaffected either way.
+ */
+function openRecordForm(router: ReturnType<typeof useRouter>): void {
+  requestAnimationFrame(() => {
+    router.back();
+    setTimeout(() => router.push('/record/new'), 300);
+  });
+}
+
 export function ScanScreen({ source, kind }: ScanScreenProps) {
   const { personId } = useSession();
   const router = useRouter();
@@ -109,7 +125,7 @@ export function ScanScreen({ source, kind }: ScanScreenProps) {
             setFailure({ message: strings.scan.draftFailed, staged: [] });
             return;
           }
-          router.replace('/record/new');
+          openRecordForm(router);
         }
       }
     };
@@ -160,11 +176,10 @@ export function ScanScreen({ source, kind }: ScanScreenProps) {
       setFailure({ message: strings.scan.draftFailed, staged: failure?.staged ?? [] });
       return;
     }
-    router.replace('/record/new');
+    openRecordForm(router);
   };
 
   const canAttach = (failure?.staged.length ?? 0) > 0;
-
   return (
     <AppScreen
       title={strings.scan.title}

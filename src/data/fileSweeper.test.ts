@@ -129,6 +129,24 @@ describe('sweepAttachmentFiles', () => {
     expect(files.listDirs('staging')).toEqual([]);
   });
 
+  it('never touches a staging folder that holds a restore journal or its saved files', async () => {
+    // ADR-061: an interrupted Replace keeps the user's only copy in `old/`. The recovery settles it
+    // on the next launch; the sweeper must not get there first.
+    const files = createMemoryFileSystem({
+      'staging/restore-1/restore-journal.json': '{}',
+      'staging/restore-1/old/attachments/p1/r1/a1.jpg': 'the user’s only copy',
+      'staging/restore-2/old/thumbs/a1.jpg': 'a folder from before the journal existed',
+      'staging/restore-3/attachments/p1/r1/a1.jpg': 'an abandoned import, safe to delete',
+    });
+
+    await sweep(files, [], null);
+
+    expect(files.exists('staging/restore-1/old/attachments/p1/r1/a1.jpg')).toBe(true);
+    expect(files.exists('staging/restore-2/old/thumbs/a1.jpg')).toBe(true);
+    expect(files.exists('staging/restore-3/attachments/p1/r1/a1.jpg')).toBe(false);
+    expect(files.listDirs('staging')).toEqual(['restore-1', 'restore-2']);
+  });
+
   it('reads only paths that stay inside the draft’s own staging folder', () => {
     expect(
       readDraftStaging(

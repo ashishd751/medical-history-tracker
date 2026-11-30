@@ -19,6 +19,7 @@ import { logger } from '../lib/logger';
 import type { FileStore } from './fileStore';
 import type { AttachmentRepository } from './repositories/attachmentRepository';
 import type { SettingsRepository } from './repositories/settingsRepository';
+import { isProtectedRestoreFolder } from './restoreRecovery';
 
 export interface SweepSummary {
   readonly deletedFiles: number;
@@ -133,8 +134,13 @@ export async function sweepAttachmentFiles({
     }
 
     // 3. Staging: a dead draft's folder goes, and the live draft keeps only what it names.
+    //
+    //    A restore's staging folder is never a draft: it is either an import the user abandoned (no
+    //    journal, no `old/`) or one the recovery has not settled yet. The second kind must survive —
+    //    it holds the only copy of the user's files (ADR-061).
     for (const draftId of files.listDirs(STAGING_DIR)) {
       const stagingDir = `${STAGING_DIR}/${draftId}`;
+      if (isProtectedRestoreFolder(files, stagingDir)) continue;
       if (draftId !== draft.draftId) {
         await removeDir(stagingDir);
         continue;

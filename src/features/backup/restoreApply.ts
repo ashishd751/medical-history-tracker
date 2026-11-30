@@ -16,6 +16,10 @@ import {
   type BackupRows,
   filePathsToStage,
   planMerge,
+  RESTORE_COMPLETED_SETTING_KEY,
+  type RestoreJournal,
+  restoreJournalRelPath,
+  serializeRestoreJournal,
 } from '@/domain';
 import { type AppError, appError } from '@/lib/errors';
 import { logger } from '@/lib/logger';
@@ -50,6 +54,10 @@ async function rollbackDirs(
   movedAside: readonly string[],
   movedIn: readonly string[],
 ): Promise<void> {
+  // The park-and-restore folders are created on demand: a rollback runs when the disk may be in any
+  // state, and `moveDir` insists its destination's parent exists.
+  await deps.files.ensureDir(`${stagingRelPath}/discard`);
+  await deps.files.ensureDir(`${stagingRelPath}/old`);
   for (const dir of movedIn) {
     await deps.files.moveDir(dir, `${stagingRelPath}/discard/${dir}`);
   }
@@ -83,6 +91,22 @@ export async function applyRestore(
   if (mode === 'replace') {
     const movedAside: string[] = [];
     const movedIn: string[] = [];
+
+    // 0. The journal goes down before anything moves (ADR-061). It names the folders the archive
+    //    carries so a rollback can tell "the phone had no such folder" from "the move never ran".
+    const archiveDirs = FILE_DIRS.filter((dir) => deps.files.listDirs(staging).includes(dir));
+    const journal: RestoreJournal = {
+      restoreId: inspection.restoreId,
+      dirs: FILE_DIRS,
+      archiveDirs,
+      startedAt: now(),
+    };
+    const journalWritten = deps.files.writeText(
+      restoreJournalRelPath(staging),
+      serializeRestoreJournal(journal),
+    );
+    if (!journalWritten.ok) return err(journalWritten.error);
+
     try {
       // 1. Move what is on the phone now into the staging folder, one directory per step.
       for (const dir of FILE_DIRS) {
@@ -104,7 +128,12 @@ export async function applyRestore(
       return err(asAppError(error));
     }
 
-    const written = deps.repositories.backup.replaceAll(inspection.rows);
+    // 3. The rows and the marker commit together: a kill after this leaves a recoverable "new"
+    //    state, a kill before it a recoverable "old" one.
+    const written = deps.repositories.backup.replaceAll(inspection.rows, {
+      key: RESTORE_COMPLETED_SETTING_KEY,
+      value: inspection.restoreId,
+    });
     if (!written.ok) {
       await rollbackDirs(deps, staging, movedAside, movedIn);
       return err(written.error);

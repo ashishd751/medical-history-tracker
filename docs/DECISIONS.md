@@ -1299,7 +1299,9 @@ person restored), `onboardedAt` if missing, `lastBackupAt = manifest.createdAt` 
 installed is the most recent backup this phone knows of), and `session.refresh()` in the screen.
 
 **Consequences.** `restoreApply.test.ts` proves a full round trip (every table and every file hash
-equal), a rollback on a foreign-key failure and a rollback on a failed directory rename.
+equal), a rollback on a foreign-key failure and a rollback on a failed directory rename. The
+in-process rollback above covers a _failure_; a process **kill** between the swap and the commit is
+covered by the journal in ADR-061.
 
 ## ADR-057 Missing files, cache cleanup and what "last backup" means
 
@@ -1362,3 +1364,38 @@ The screens show the phase _before_ the transaction starts. The accepted limit i
 **5,000 records with attachments on a mid-range phone**, well beyond a family's ten years of visits;
 beyond that the app still works, it just blocks longer. The volume test caps the CI run at 10 s so a
 regression to per-row statements fails loudly.
+
+## ADR-061 A restore journals itself, so a kill between the swap and the commit is recoverable
+
+**Context.** ADR-056's rollback runs when `applyRestore` _returns_ a failure. A force-stop or an OS
+kill runs nothing: the app died between moving the user's `attachments/` and `thumbs/` into
+`staging/<restore>/old/`, installing the archive's folders, and committing the rows. The next launch
+saw old rows, the archive's files, and the user's only copy inside a staging folder that
+`sweepAttachmentFiles` deletes because no draft references it. The window is short (the Replace
+transaction measured 697 ms for 5,000 records) but the loss would be total, and the Phase 5 checklist
+never exercised a kill during an import.
+
+**Decision.** Replace records what it is about to do before it does it, and marks the commit:
+
+1. **Journal first.** Before the first rename, `staging/<restore>/restore-journal.json` is written:
+   `{ restoreId, dirs, archiveDirs, startedAt }`. `archiveDirs` is read from the extracted archive at
+   that moment, so a rollback can tell "the phone had no such folder" from "the rename never ran".
+   The journal is a _plan_, not a log: which folders already moved aside is read back from the disk
+   (`old/<dir>` exists), so an interruption between two renames needs no bookkeeping.
+2. **The marker rides the commit.** `replaceAll(rows, marker)` inserts `restore.completedId` into
+   `app_setting` **inside** the import transaction. "The archive's rows are committed" and "this
+   restore is done" are therefore one atomic fact, whichever side of it the process dies on.
+3. **Recovery before the sweeper.** `sweepAttachmentsAtStartup` runs `recoverInterruptedRestore`
+   first: a journal whose marker matches **rolls forward** (delete `old/` and the staging folder); one
+   whose marker is absent or names another restore **rolls back** (park the archive's folders in
+   `discard/`, rename the saved ones back, delete the staging folder). A journal that cannot be parsed
+   leaves its folder untouched and is retried next launch.
+4. **The sweeper is told.** A staging folder holding a journal or an `old/` directory is never
+   deleted by `sweepAttachmentFiles`, whatever the draft says.
+
+**Consequences.** `restoreCrash.test.ts` stops the whole process — every file-store call throws from
+that point, so no rollback can run — at five points (before the first rename, after both folders moved
+aside, mid-swap, inside `replaceAll`, and after the commit before cleanup) and proves the recovered
+state is entirely the old phone or entirely the archive, rows included. Merge is unchanged: it copies
+files and inserts rows without a swap, and a kill there leaves only unreferenced files, which the
+sweeper already removes.

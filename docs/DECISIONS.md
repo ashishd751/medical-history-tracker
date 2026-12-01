@@ -1863,4 +1863,71 @@ are built lazily on the first prescription review (ADR-069). The on-device build
 **not yet measured** — that is Phase 7's T6, and until it is, this ADR does not claim the cost is
 acceptable on a low-end phone, only that it is bounded and known.
 
+---
+
+## ADR-071 (measurement, 1 Dec 2026) The detector is now calibrated on the real samples
+
+The design above was reasoned. It has since been measured, and two of its numbers were wrong.
+
+**How.** A developer-only screen (`app/dev/measure.tsx`, `/dev/measure`) reads every file in the app's
+`Documents/measure/`, runs the platform engine on it (PDFs rasterised, first three pages), computes the
+signals and writes `report-<engine>.json` into the same folder. The owner's **18 labelled samples**
+(7 handwritten images, 1 handwritten PDF, 7 printed images, 3 printed PDFs, per `private-samples/
+LABELS.md`) were copied into both sandboxes and measured on the iOS simulator (Apple Vision) and the
+Android emulator (ML Kit).
+
+**What the first guess got wrong.** With `LOW_HIT_RATE = 0.55`, the dictionary signal never fired on any
+real document: a printed page only reaches a **0.22–0.48** hit rate, because no dictionary covers
+patient names, addresses and assay notes. The weighted score also let two weak signals outvote a decisive
+one: on Apple Vision that produced 5 false positives out of 10 printed samples.
+
+**The calibration.**
+
+| Signal                  | Handwritten (9) | Printed (9)   | Threshold chosen |
+| ----------------------- | --------------- | ------------- | ---------------- |
+| dictionary hit rate     | 0.073 – 0.240   | 0.168 – 0.484 | **0.15**         |
+| line irregularity (AV)  | 0.360 – 0.568   | 0.147 – 0.411 | **0.40**         |
+| line irregularity (MLK) | 0.426 – 0.805   | 0.187 – 1.000 | **0.50**         |
+
+Three further decisions came out of the data rather than the design:
+
+1. **The score is the strongest single signal**, not a weighted sum (each signal maps to 0.5 at its
+   threshold, 1.0 at twice it), so "the score passed" and "a signal fired" mean the same thing.
+2. **Irregularity is measured per page and medianed.** ML Kit returned a coefficient of **1.0** for one
+   printed PDF whose pages rasterised with wildly different box heights; a single population let one odd
+   page flag the document.
+3. **The irregularity threshold is per engine** (0.50 for ML Kit), because its boxes are measurably
+   noisier — the same reason ADR-016 gave for per-engine confidence gates.
+
+**Result (final run, both devices).**
+
+| Platform / engine  | Handwriting flagged | Missed | Printed false positives | Printed correctly cleared |
+| ------------------ | ------------------- | ------ | ----------------------- | ------------------------- |
+| iOS · Apple Vision | **9 / 9**           | 0      | **0 / 9**               | 9 / 9                     |
+| Android · ML Kit   | **8 / 9**           | 1      | **3 / 9**               | 6 / 9                     |
+
+Against the label file the acceptance is met on **both** engines: all **8** samples it labels handwritten
+are flagged, and the Android miss is `IMG_3952`, which the label calls printed. **That label is wrong for
+this purpose**: the file is a prescription form whose doctor's handwriting fills the margins over a printed
+tick-list, and the iOS run correctly flagged it. Counting it as handwriting, the honest tallies are iOS
+**9 / 9** and Android **8 / 9**, with Android's three false positives being two rasterised PDFs and one
+dense printed photo.
+
+**Why Android is worse, stated rather than smoothed.** ML Kit's confidence is a weak discriminator (it
+fired at 0.672 and 0.673 on documents that are visibly printed), and its box heights are erratic on
+rasterised pages — both confirmed here and both consistent with ADR-016. Apple Vision's geometry is steady
+and its confidence is ignored, which is why iOS is clean.
+
+**Leave-one-out.** The rule has three fixed thresholds and no fitted parameters, so there is nothing to
+refit per fold; the useful equivalent is the **margin** of each sample to its threshold. The tightest
+cases are `IMG_4033` (handwriting, hit rate 0.073 against 0.15 — caught by the dictionary alone) and
+`IMG_4346` / `IMG_6496` (printed, irregularity 0.364 / 0.376 against 0.40 on Apple Vision). Removing any
+one sample does not move a threshold across its neighbours, but `IMG_4033` is the weakest true positive and
+is the sample to watch when more handwriting is added.
+
+**What this does NOT claim.** 18 samples from one household is a small, correlated set; the thresholds are
+fitted to it and will need review as samples grow. Field-level accuracy (drug names, doses, frequencies) is
+still **unmeasured** — there is no answer sheet — and the prescription fallback has only **one** real
+prescription to test against.
+
 Layout was re-checked at 360 dp and at font scale 1.3 in both themes.

@@ -452,4 +452,44 @@ the app's data.
 
 **What cannot be automated.** The system document picker is outside the app's accessibility tree on
 both platforms, so "choose the zip from Files/Downloads" is a manual step; a Maestro flow can cover
+
+## Measuring handwriting detection on the real samples (Phase 7)
+
+`app/dev/measure.tsx` is a developer-only screen (route `/dev/measure`, linked from nowhere) that reads
+every image and PDF in the app's `Documents/measure/` folder, runs the platform engine over each one
+(PDFs rasterised, first three pages), scores the page with `assessHandwriting` twice — signals only, and
+with the prescription fallback — and writes `measure/report-<engine>.json` beside them. It is how the
+tables in ADR-071 were produced.
+
+```bash
+# iOS: copy the labelled samples into the simulator's app container
+IOS=$(xcrun simctl get_app_container booted com.ashishd751.medicalhistory data)
+mkdir -p "$IOS/Documents/measure"
+cp private-samples/*.jpeg private-samples/*.JPG private-samples/*.png private-samples/*.pdf \
+  "$IOS/Documents/measure/"
+
+# Android: push, then copy into the app's own storage (no permissions needed)
+adb push private-samples/. /data/local/tmp/samples/
+adb shell "run-as com.ashishd751.medicalhistory mkdir -p files/measure"
+adb shell "run-as com.ashishd751.medicalhistory sh -c \
+  'cp /data/local/tmp/samples/*.jpeg /data/local/tmp/samples/*.JPG \
+      /data/local/tmp/samples/*.png /data/local/tmp/samples/*.pdf files/measure/'"
+
+# Open the harness (the bundle must already be loaded, so start the app first)
+xcrun simctl openurl booted 'medicalhistory://dev/measure'
+adb shell am start -a android.intent.action.VIEW -d 'medicalhistory://dev/measure'
+
+# Read the report (Android has no adb pull into run-as, so cat it)
+cat "$IOS/Documents/measure/report-apple-vision.json"
+adb shell "run-as com.ashishd751.medicalhistory cat files/measure/report-ml-kit.json"
+
+# Afterwards: remove the samples from both sandboxes
+rm -rf "$IOS/Documents/measure"
+adb shell "run-as com.ashishd751.medicalhistory rm -rf files/measure"
+adb shell rm -rf /data/local/tmp/samples
+```
+
+The labels (which sample is handwritten) live only in the git-ignored `private-samples/LABELS.md`; the
+report files must never be committed, because they name real files and real documents.
+
 Home → Back up → Create → share sheet → cancel only.

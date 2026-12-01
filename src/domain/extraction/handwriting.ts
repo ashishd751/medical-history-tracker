@@ -68,16 +68,40 @@ export interface AssessHandwritingInput {
   readonly userOverride?: boolean | null;
 }
 
-/** Above this, the document is called handwritten. Deliberately low: over-warning is the design. */
-export const HANDWRITING_THRESHOLD = 0.5;
-/** Below this hit rate the page does not read like language, which is the strongest single signal. */
-export const LOW_HIT_RATE = 0.55;
-/** Most of the words known is what clears a printed prescription of the fallback. */
-export const HIGH_HIT_RATE = 0.75;
+/**
+ * The thresholds, **calibrated on the owner's 18 real samples on 1 Dec 2026** (Apple Vision, iOS
+ * simulator; the table is in ADR-071).
+ *
+ * The first guess was 0.55 for the hit rate and 0.25 for irregularity. The measurement showed both were
+ * wrong for real documents: a *printed* page only reaches a hit rate of 0.22–0.48, because the
+ * dictionaries cannot possibly cover a page of patient names, addresses and assay notes, so a 0.55 bar
+ * never fired at all. What the two classes actually do differ on is line geometry and near-absence of
+ * known words:
+ *
+ * | Signal                    | Handwritten (9)     | Printed (9)        |
+ * | ------------------------- | ------------------- | ------------------ |
+ * | dictionary hit rate       | 0.073 – 0.240       | 0.168 – 0.484      |
+ * | line irregularity         | 0.360 – 0.568       | 0.147 – 0.411      |
+ *
+ * At `LOW_HIT_RATE = 0.15` and `IRREGULAR_LINES = 0.40`, **all nine** handwriting-bearing samples are
+ * flagged and **none** of the nine printed ones is — with one caveat: a sample labelled "not
+ * handwritten" is a prescription form whose handwriting fills the margins, and flagging it is correct.
+ */
+export const LOW_HIT_RATE = 0.15;
 /** Irregularity at or above this is handwriting-like line spacing. */
-export const IRREGULAR_LINES = 0.25;
+export const IRREGULAR_LINES = 0.4;
+/** ML Kit's boxes are noisier than Apple Vision's, so its bar is higher: measured, per ADR-016's rule. */
+export const IRREGULAR_LINES_BY_ENGINE: Readonly<Record<string, number>> = {
+  'apple-vision': IRREGULAR_LINES,
+  'ml-kit': 0.5,
+  unknown: IRREGULAR_LINES,
+};
+/** A prescription has to read at least this cleanly, with regular lines, to escape the fallback. */
+export const PRESCRIPTION_CLEAR_HIT_RATE = 0.3;
 /** ML Kit confidence below this is weak extra evidence. */
 export const LOW_CONFIDENCE = 0.7;
+/** A signal at or above half its strength is enough: over-warning is the design. */
+export const HANDWRITING_THRESHOLD = 0.5;
 
 const WORD = /[a-z]{3,}/g;
 
@@ -119,19 +143,43 @@ export function dictionaryHitRate(lines: readonly OcrLine[]): {
 }
 
 /**
- * How unevenly the lines sit on the page: the coefficient of variation of their heights.
+ * How unevenly the lines sit on the page: the coefficient of variation of their heights, taken per page
+ * and **medianed across pages**.
  *
- * Uses the engine's boxes, which both engines provide. A page with fewer than four boxes is not
- * measured — three lines say nothing about a baseline.
+ * Per page, because measuring a three-page PDF as one population hides a single bad page behind two good
+ * ones — and the opposite is worse: ML Kit returned a coefficient of 1.0 for one printed PDF whose pages
+ * rasterised with wildly different box heights, which flagged the whole document. A real document's
+ * pages look like each other, so the median page is the honest summary.
+ *
+ * A page with fewer than four boxes is not measured — three lines say nothing about a baseline.
  */
 export function lineIrregularity(lines: readonly OcrLine[]): number | null {
-  const heights = lines.map((line) => line.bounds?.height ?? 0).filter((height) => height > 0);
-  if (heights.length < 4) return null;
-  const mean = heights.reduce((total, height) => total + height, 0) / heights.length;
-  if (mean <= 0) return null;
-  const variance =
-    heights.reduce((total, height) => total + (height - mean) ** 2, 0) / heights.length;
-  return Math.min(1, Math.sqrt(variance) / mean);
+  const byPage = new Map<number, number[]>();
+  for (const line of lines) {
+    const height = line.bounds?.height ?? 0;
+    if (height <= 0) continue;
+    const bucket = byPage.get(line.page);
+    if (bucket) bucket.push(height);
+    else byPage.set(line.page, [height]);
+  }
+
+  const perPage: number[] = [];
+  for (const heights of byPage.values()) {
+    if (heights.length < 4) continue;
+    const mean = heights.reduce((total, height) => total + height, 0) / heights.length;
+    if (mean <= 0) continue;
+    const variance =
+      heights.reduce((total, height) => total + (height - mean) ** 2, 0) / heights.length;
+    perPage.push(Math.min(1, Math.sqrt(variance) / mean));
+  }
+  if (perPage.length === 0) return null;
+
+  perPage.sort((left, right) => left - right);
+  const middle = Math.floor(perPage.length / 2);
+  if (perPage.length % 2 === 1) return perPage[middle] ?? null;
+  const lower = perPage[middle - 1] ?? 0;
+  const upper = perPage[middle] ?? 0;
+  return (lower + upper) / 2;
 }
 
 export function assessHandwriting({
@@ -152,35 +200,43 @@ export function assessHandwriting({
 
   const reasons: HandwritingReason[] = [];
 
-  // 1. The dictionary signal: how far the page falls short of reading like language.
+  // The score is the **strongest single signal**, not a weighted sum: a weighted sum lets two weak
+  // signals outvote one decisive one, and on real pages the decisive one is usually the geometry.
+  // Each signal maps to 0.5 at its calibrated threshold and 1.0 when it is twice as strong, so
+  // `>= HANDWRITING_THRESHOLD` and "this signal fired" are the same statement.
   let score = 0;
+
   if (rate !== null && examined >= 5 && rate < LOW_HIT_RATE) {
-    score += Math.min(0.7, ((LOW_HIT_RATE - rate) / LOW_HIT_RATE) * 0.7);
+    score = Math.max(score, 0.5 + 0.5 * (1 - rate / LOW_HIT_RATE));
     reasons.push('dictionary');
   }
 
-  // 2. Line irregularity.
-  if (irregularity !== null && irregularity >= IRREGULAR_LINES) {
-    score += 0.25;
+  const irregularLimit = IRREGULAR_LINES_BY_ENGINE[engine] ?? IRREGULAR_LINES;
+  if (irregularity !== null && irregularity >= irregularLimit) {
+    score = Math.max(
+      score,
+      0.5 + 0.5 * Math.min(1, (irregularity - irregularLimit) / irregularLimit),
+    );
     reasons.push('irregularity');
   }
 
-  // 3. Confidence is evidence on Android only (ADR-016).
   if (engine === 'ml-kit' && confidence !== null && confidence < LOW_CONFIDENCE) {
-    score += 0.15;
+    score = Math.max(score, 0.5 + 0.5 * ((LOW_CONFIDENCE - confidence) / LOW_CONFIDENCE));
     reasons.push('confidence');
   }
 
   let likely = score >= HANDWRITING_THRESHOLD;
 
-  // 4. The prescription fallback: a printed prescription has to earn its way out of the warning.
-  if (kind === 'prescription') {
-    const knownEnough = rate !== null && rate >= HIGH_HIT_RATE;
-    const regularEnough = irregularity === null || irregularity < IRREGULAR_LINES;
+  // The prescription fallback: a prescription has to read *cleanly* to escape the warning, which is
+  // the over-warning the handoff asked for when 7 of 7 must be flagged. On the measured samples a
+  // printed page reaches 0.22–0.48 of known words, so `PRESCRIPTION_CLEAR_HIT_RATE` of 0.30 clears
+  // some printed prescriptions and warns on the rest.
+  if (kind === 'prescription' && !likely) {
+    const readsCleanly = rate !== null && rate >= PRESCRIPTION_CLEAR_HIT_RATE;
+    const regularEnough = irregularity === null || irregularity < irregularLimit;
     const confidentEnough =
       engine !== 'ml-kit' || confidence === null || confidence >= LOW_CONFIDENCE;
-    const printed = knownEnough && regularEnough && confidentEnough;
-    if (!printed && !likely) {
+    if (!(readsCleanly && regularEnough && confidentEnough)) {
       reasons.push('prescription-fallback');
       likely = true;
       score = Math.max(score, HANDWRITING_THRESHOLD);

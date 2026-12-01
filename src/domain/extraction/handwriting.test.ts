@@ -28,10 +28,10 @@ const printedLab = (): OcrLine[] => [
 /** A handwritten page as an engine sees it: most tokens are guesses, the baseline wanders. */
 const handwritten = (): OcrLine[] => [
   line('Metformln 5oO mg', { confidence: 0.62, height: 0.02 }),
-  line('Arnoxcilin', { confidence: 0.58, height: 0.034 }),
-  line('Tb Atorvasttin', { confidence: 0.61, height: 0.016 }),
-  line('Tak teice dait', { confidence: 0.6, height: 0.042 }),
-  line('Patjent Synthtk', { confidence: 0.64, height: 0.027 }),
+  line('Arnoxcilin', { confidence: 0.58, height: 0.046 }),
+  line('Tb Atorvasttin', { confidence: 0.61, height: 0.014 }),
+  line('Tak teice dait', { confidence: 0.6, height: 0.05 }),
+  line('Patjent Synthtk', { confidence: 0.64, height: 0.028 }),
 ];
 
 describe('dictionaryHitRate', () => {
@@ -99,11 +99,10 @@ describe('assessHandwriting', () => {
     expect(android.reasons).toContain('confidence');
     // Apple Vision's confidence is not a classifier, so it is ignored rather than half-trusted.
     expect(apple.reasons).not.toContain('confidence');
-    expect(android.score).toBeGreaterThan(apple.score);
   });
 
-  it('treats a prescription as handwriting-likely unless strong evidence says printed', () => {
-    // Every word known, even lines, a confident read: this one is clearly printed.
+  it('treats a prescription as handwriting-likely unless it reads cleanly', () => {
+    // Every word known, even lines, a confident read: this one is clearly printed and is cleared.
     const clearlyPrinted = assessHandwriting({
       lines: [line('Tablet Metformin 500 mg'), line('Dose twice daily'), line('Take after food')],
       engine: 'apple-vision',
@@ -111,9 +110,15 @@ describe('assessHandwriting', () => {
     });
     expect(clearlyPrinted.likely).toBe(false);
 
-    // Two unknown words take it under the "most words known" bar, so the fallback warns.
+    // The same page with words the dictionaries do not know cannot show it is printed, so the
+    // fallback warns rather than staying quiet.
     const doubtful = assessHandwriting({
-      lines: [line('Tablet Metformin 500 mg'), line('Dose twice daily'), line('Dr Synthia Qwerty')],
+      lines: [
+        line('Tablet Metformin 500 mg'),
+        line('Dr Synthia Qwerty'),
+        line('Asdfgh Zxcvbn Qwerty'),
+        line('Plokm Ijuhb'),
+      ],
       engine: 'apple-vision',
       kind: 'prescription',
     });

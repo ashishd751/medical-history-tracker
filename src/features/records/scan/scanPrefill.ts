@@ -80,6 +80,11 @@ export function prefillFromExtraction(
     title: recordKindLabel(kind),
     doctorName: extraction.doctorName?.value ?? '',
     facility: extraction.facility?.value ?? '',
+    // The recognised text becomes the record's own "Prescription text", which is what that field is
+    // for: the paper at a glance, editable, and searchable afterwards. Without this the field stayed
+    // empty even though the review card showed a page full of text (found by the owner on the
+    // simulator). It is already capped by `capOcrText`, so a long PDF cannot bloat the row.
+    prescriptionText: extraction.kind === 'prescription' ? extraction.text : '',
     height: vitalText(vitals?.heightCm?.value, unitSystem, 'height'),
     weight: vitalText(vitals?.weightKg?.value, unitSystem, 'weight'),
     systolic: vitals?.systolic ? String(vitals.systolic.value) : '',

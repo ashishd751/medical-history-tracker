@@ -17,7 +17,7 @@ import { Directory, File, File as FsFile, Paths } from 'expo-file-system';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
-import { assessHandwriting, type ExtractionKind } from '@/domain';
+import { assessHandwriting, type ExtractionKind, parsePrescription } from '@/domain';
 import { createRecognitionEngine, defaultPdfThumbnailer } from '@/platform';
 import { AppButton, AppCard, AppScreen, AppText, spacing } from '@/ui';
 
@@ -34,6 +34,9 @@ interface Row {
   readonly signalsOnly: boolean;
   readonly withFallback: boolean;
   readonly reasons: readonly string[];
+  /** What the prescription parser made of the same text (Phase 7 bugfix check). */
+  readonly medications: readonly string[];
+  readonly vitals: readonly string[];
 }
 
 const MEASURE_DIR = 'measure';
@@ -109,6 +112,12 @@ export default function MeasureScreen() {
           signalsOnly: signalsOnly.likely,
           withFallback: withFallback.likely,
           reasons: signalsOnly.reasons,
+          medications: parsePrescription(lines, { engine: engine.engine }).medications.map((m) =>
+            [m.name.value, m.dose ?? '-', m.frequency?.value ?? '-'].join(' | '),
+          ),
+          vitals: Object.entries(parsePrescription(lines, { engine: engine.engine }).vitals ?? {})
+            .filter(([, value]) => value !== null)
+            .map(([key, value]) => key + '=' + String((value as { value: number }).value)),
         });
         setRows([...collected]);
         setStatus(`Done ${collected.length} of ${files.length}.`);

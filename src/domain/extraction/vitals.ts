@@ -29,7 +29,7 @@ const BP_VALUES = /(\d{2,3})\s*\/\s*(\d{2,3})/;
 /** An unlabelled `130/80` is only a blood pressure when the document says mmHg. */
 const BP_BARE = /(\d{2,3})\s*\/\s*(\d{2,3})\s*(?:mm\s*hg)\b/i;
 const WEIGHT = /\b(?:wt|weight)\b\.?\s*[:=]?\s*(\d{1,3}(?:\.\d+)?)\s*(kg|kgs|lb|lbs)\b/i;
-const HEIGHT = /\b(?:ht|height)\b\.?\s*[:=]?\s*(\d{1,3}(?:\.\d+)?)\s*(cm|m)\b/i;
+const HEIGHT = /\b(?:ht|height)\b\.?\s*[:=]?\s*(\d{1,3}(?:\.\d+)?)\s*(cms?|m)\b/i;
 const PULSE = /\b(?:pulse|pr|hr|heart\s*rate)\b\.?\s*[:=]?\s*(\d{2,3})\s*(?:\/\s*min|bpm)?/i;
 
 const KG_PER_LB = 0.45359237;
@@ -90,8 +90,8 @@ export function parseVitals(
       const value = numberFrom(weight);
       const unit = weight?.[2]?.toLowerCase();
       if (value !== null && unit) {
-        const kg = unit.startsWith('l') ? value * KG_PER_LB : value;
-        const rounded = Math.round(kg * 10) / 10;
+        const kg = unit.startsWith('l') ? Math.round(value * KG_PER_LB * 10) / 10 : value;
+        const rounded = kg;
         if (inRange(rounded, RANGES.weightKg)) {
           vitals.weightKg = fieldFrom(rounded, meanConfidence([line]) ?? confidence, engine);
         }

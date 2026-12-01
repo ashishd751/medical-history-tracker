@@ -121,6 +121,9 @@ approval. Never start the next phase unprompted.
       engines: every sample labelled handwritten is flagged; printed false positives 0/9 on iOS and 3/9 on
       Android. See ADR-071 and `docs/PHASE7-PROGRESS.md` (T9).
 - [ ] Persistent handwriting banner, save gate, candidate chips
+- [x] Owner-review fixes after the first hands-on session (ADR-073): prescription text is the Rx
+      section, weight ignores birth weight, the duplicate-key warning is gone, current medication
+      moved from Home to Profile, and a medication can be stopped without deleting its record.
 - [ ] Thresholds tuned on real samples; honest accuracy table in DECISIONS.md
       — detection thresholds are now measured (ADR-071); **field-level accuracy** (drug names, doses,
       frequencies) still awaits correct answers from the owner.

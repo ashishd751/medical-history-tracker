@@ -121,7 +121,11 @@ src/features/profile/*                    screen, history, trend, add-measuremen
 - Nothing about the profile is stored: `snapshot()` derives it from the newest non-excluded
   `measurement` row per kind, the person's blood type and `listCurrent()` (ADR-038).
 - Home and Profile read the same `['profile', personId, today, bmiPreset]` query, so the snapshot
-  card and the current-medication chips cannot disagree (section 4.3 of the phase brief).
+  card and the current-medication list cannot disagree (section 4.3 of the phase brief).
+- **Current medication lives on Profile, not Home** (ADR-073): Profile lists it above Measurement
+  history, and each chip opens a "Stop this medication?" dialog that marks the row `stopped` with
+  today's end date — the record the medication came from is never touched (ADR-043's rule then drops
+  it out of the list). Home is a read-only summary: snapshot card, backup reminder, recent records.
 - Migration v3 adds `profile_excluded` to `measurement` and `medication`; Undo sets it rather than
   deleting a record's own vitals (ADR-039).
 - A save publishes one report into the in-memory store; the host shows it, Undo is offered only

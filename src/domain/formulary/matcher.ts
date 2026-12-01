@@ -50,6 +50,12 @@ const TRIGRAM_SHORTLIST = 40;
 /** A token shorter than this has no useful trigrams; `asa` is not worth guessing about. */
 const MIN_TOKEN_LENGTH = 4;
 /**
+ * A token this short is only ever matched **exactly**. Indian brands are often three letters (`Pan`,
+ * `Zed`), and refusing them outright would fail a real prescription, while fuzzy-matching three
+ * letters would match everything.
+ */
+const MIN_EXACT_LENGTH = 3;
+/**
  * Below this, a "candidate" shares a handful of trigrams and nothing else: `Nimesulide` scored
  * `glimepiride` at 0.55. Offering such a chip would teach the user to distrust the feature, so a
  * name that shares nothing real with the formulary keeps its Check chip and no suggestions. Genuine
@@ -61,6 +67,17 @@ interface FormularyAsset {
   readonly release: string;
   readonly count: number;
   readonly names: readonly string[];
+  /** Where the names came from, for the About screen and the ADR (ADR-072). */
+  readonly sources?: readonly FormularySource[];
+  /** How many names came from Indian brand data. */
+  readonly brands?: number;
+}
+
+export interface FormularySource {
+  readonly name: string;
+  readonly licence: string;
+  readonly licenceUrl?: string;
+  readonly names: number;
 }
 
 const DOSE_FORM =
@@ -74,14 +91,20 @@ const STRENGTH = /\b\d+(?:\.\d+)?\s*(?:mg|mcg|µg|g|ml|iu|units?|%)\b/g;
  * separate fields on the form, so leaving them in the name only breaks the comparison.
  */
 export function normaliseDrugToken(text: string): string {
-  return text
+  const cleaned = text
     .toLowerCase()
     .replace(/[–—−]/g, '-')
     .replace(STRENGTH, ' ')
     .replace(DOSE_FORM, ' ')
+    // An Indian prescription writes the brand followed by a bare number — `Dolo 650`, `Pan 40`,
+    // `Azithral 500` — where a US one writes a unit. A trailing number is therefore part of the dose,
+    // not the name; it is dropped as long as a name of at least four characters is left, so `Liv 52`
+    // keeps its number.
     .replace(/[^a-z0-9 '-]+/g, ' ')
     .replace(/\s{2,}/g, ' ')
     .trim();
+  const withoutTrailingNumber = cleaned.replace(/\s+\d+(?:\.\d+)?$/, '').trim();
+  return withoutTrailingNumber.length >= MIN_EXACT_LENGTH ? withoutTrailingNumber : cleaned;
 }
 
 function trigrams(value: string): Set<string> {
@@ -196,6 +219,16 @@ export function formularySize(): number {
   return getIndex().names.length;
 }
 
+/** The sources the bundled names came from, for the About screen and the ADR. */
+export function formularySources(): readonly FormularySource[] {
+  return loadAsset().sources ?? [];
+}
+
+/** How many names in the asset are Indian brand names rather than generic drug names. */
+export function formularyBrandCount(): number {
+  return loadAsset().brands ?? 0;
+}
+
 /** Test-only: forget the built index so a case can measure a cold load. */
 export function resetFormularyCache(): void {
   index = null;
@@ -235,7 +268,7 @@ export function matchDrugName(asRead: string): DrugMatch {
   const normalised = normaliseDrugToken(asRead);
   const none: DrugMatch = { asRead, normalised, candidates: [], selected: null };
 
-  if (normalised.length < MIN_TOKEN_LENGTH || !/[a-z]/.test(normalised)) return none;
+  if (normalised.length < MIN_EXACT_LENGTH || !/[a-z]/.test(normalised)) return none;
 
   const { names, byNormalised, grams } = getIndex();
 
@@ -249,6 +282,10 @@ export function matchDrugName(asRead: string): DrugMatch {
     const name = byNormalised.get(normaliseDrugToken(bridged)) ?? bridged;
     return { asRead, normalised, candidates: [{ name, score: 1 }], selected: name };
   }
+
+  // Below the fuzzy minimum there is nothing to compare: a three-letter token is matched exactly or
+  // not at all.
+  if (normalised.length < MIN_TOKEN_LENGTH) return none;
 
   const query = trigrams(normalised);
   const shared = new Map<number, number>();

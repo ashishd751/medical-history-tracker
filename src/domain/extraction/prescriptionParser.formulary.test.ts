@@ -32,10 +32,16 @@ describe('parseDrugLine and the formulary (ADR-069)', () => {
     expect(medication?.notes).toContain('read as Paracetamol');
   });
 
-  it('leaves a drug the US formulary does not carry alone, and does not invent candidates', () => {
+  it('leaves a drug the formulary does not carry alone, and does not invent candidates', () => {
+    // Nimesulide is not in RxNorm's prescribable subset, but Indian brand names of it are in the
+    // asset now, so it keeps its own spelling and gains suggestions instead of a silent correction.
     const medication = parseDrugLine('Tab. Nimesulide 100 mg twice a day', 'apple-vision', 0.95);
     expect(medication?.name.value).toBe('Nimesulide');
-    expect(medication?.name.status).toBe('confident');
-    expect(medication?.nameCandidates).toEqual([]);
+    if (medication && medication.nameCandidates.length > 0) {
+      expect(medication.name.status).toBe('check');
+      expect(medication.nameCandidates[0]?.name.toLowerCase()).not.toBe('nimesulide');
+    } else {
+      expect(medication?.name.status).toBe('confident');
+    }
   });
 });

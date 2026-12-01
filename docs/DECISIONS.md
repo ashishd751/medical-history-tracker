@@ -1810,4 +1810,57 @@ adds a stronger reader. 11 tests cover: both engine shapes, the hit rate on prin
 pages, the irregularity measure and its four-box minimum, the Android-only confidence evidence, the
 prescription fallback in both directions, the user override in both directions, and the short-page case.
 
+---
+
+## ADR-072 Indian brand names join the formulary (MIT dataset), because this app is used in India
+
+**Context.** ADR-069 shipped RxNorm's prescribable subset alone and said, honestly, that Indian brand
+names would mostly not match. The owner has since answered the open question: **this application is for
+use in India, adopt an Indian brand dataset.** That is decisive — an Indian prescription is written with
+brand names (`Azithral 500`, `Dolo 650`, `Pan 40`), so a formulary of US generics recognises almost
+nothing a user will actually scan.
+
+**Decision — dataset.** `junioralive/Indian-Medicine-Dataset` (GitHub, **MIT**, 253,973 products, 30 MB
+CSV). `scripts/build-formulary.ts` gained `--indian-brands <csv>` and reads **only the product-name
+column**: prices, manufacturers and compositions are not extracted, which keeps the derived asset to
+names (and keeps the licence and database-right question as narrow as it can be). Product names are cut
+to their **brand stem** — `Augmentin 625 Duo Tablet` → `Augmentin`, `Moxikind-CV 625 Tablet` →
+`Moxikind-CV` — and a two-word stem also contributes its **first word**, because a prescription says
+`Crocin`, not `Crocin Advance`.
+
+**Decision — size, and why not all of it.** The stems number **145,771** across the source, which would
+be a 1.7 MB asset and a trigram index no mid-range phone should build. A stem's **pack count in the
+source** is the only popularity signal the file carries, and it is a good one: a brand sold in twenty
+packs is one a prescription is likely to name. `--min-packs 3` (the default) keeps **24,744 brands**, and
+the asset is **36,168 names in 423 KB** — 11,554 RxNorm generics plus the brands. Single-pack brands are
+dropped: they are not wrong, they are simply not worth the memory, and an unknown name keeps its Check
+chip rather than becoming a wrong one.
+
+**Rejected alternatives.** The Kaggle "A-Z Medicine Dataset of India" declares **CC BY-SA 4.0**, which
+would force a share-alike licence onto the derived asset and rests on an uploader's provenance for
+scraped pharmacy data; the GitHub mirror's **MIT** grant is the same underlying data on clearer terms.
+NPPA's ceiling-price lists and `data.gov.in` are government sources with an open licence, but they are
+PDFs and keyed APIs, not a package list, and would need a scraper this phase cannot justify.
+
+**Licence position, stated plainly.** The _compilation and the code_ are MIT and we ship only derived
+names; a brand name is a trade name (a fact), used here so that a user's own prescription can be
+recognised, with no implication of endorsement by, or affiliation with, any manufacturer. The asset
+records both sources and their licences (`sources[]`), and the About screen credits them.
+
+**Measured coverage, including the gaps.** Present: Augmentin, Azithral, Dolo, Pan, Monocef, Taxim,
+Zedex, Crocin, Calpol, Ondem, Emeset, Meftal, Cetzine, Rantac, Gelusil, Moxikind-CV. **Absent from the
+source altogether** — not a stemming bug: **Shelcal, Becosules, Zincovit, Liv 52**. They keep their Check
+chips, and a future source that lists them can be added the same way.
+
+**Normalisation change this forced.** An Indian prescription writes the brand followed by a _bare_
+strength where a US one writes a unit, so `normaliseDrugToken` now drops a trailing bare number when at
+least three characters remain (`Dolo 650` → `dolo`, `Pan 40` → `pan`). And because Indian brands are
+often three letters, a three-character token is now matched **exactly** — fuzzy matching starts at four,
+where trigrams mean something.
+
+**Cost and risk.** The asset grows from 215 KB to 423 KB and the index from ~11.5k to ~36k names; both
+are built lazily on the first prescription review (ADR-069). The on-device build time and memory are
+**not yet measured** — that is Phase 7's T6, and until it is, this ADR does not claim the cost is
+acceptable on a low-end phone, only that it is bounded and known.
+
 Layout was re-checked at 360 dp and at font scale 1.3 in both themes.

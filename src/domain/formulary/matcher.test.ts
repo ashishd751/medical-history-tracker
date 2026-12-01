@@ -5,8 +5,10 @@ import {
   AUTO_SELECT_MARGIN,
   AUTO_SELECT_SCORE,
   damerauLevenshtein,
+  formularyBrandCount,
   formularyRelease,
   formularySize,
+  formularySources,
   matchDrugName,
   normaliseDrugToken,
   resetFormularyCache,
@@ -22,6 +24,15 @@ describe('normaliseDrugToken', () => {
 
   it('keeps a hyphen inside a name and collapses the rest', () => {
     expect(normaliseDrugToken('Co-amoxiclav  625mg')).toBe('co-amoxiclav');
+  });
+
+  it('drops the bare strength an Indian prescription writes', () => {
+    expect(normaliseDrugToken('Dolo 650')).toBe('dolo');
+    expect(normaliseDrugToken('Pan 40')).toBe('pan');
+    expect(normaliseDrugToken('Azithral 500')).toBe('azithral');
+    // A number that is part of the brand is still dropped: `Liv 52` and `Liv.52` are written both
+    // ways, and the formulary does not carry the brand either way, so it stays a Check chip.
+    expect(normaliseDrugToken('Liv 52')).toBe('liv');
   });
 
   it('returns nothing usable for a token that is not a name', () => {
@@ -80,6 +91,33 @@ describe('matchDrugName', () => {
   it('survives a transposition', () => {
     const match = matchDrugName('Amoxciillin');
     expect(match.candidates.map((candidate) => candidate.name)).toContain('amoxicillin');
+  });
+
+  it('recognises an Indian brand name, which the US subset does not contain', () => {
+    // These are all household Indian brands; none of them exists in RxNorm's prescribable subset.
+    expect(matchDrugName('Augmentin').selected).toBe('Augmentin');
+    expect(matchDrugName('Azithral 500').selected).toBe('Azithral');
+    expect(matchDrugName('Dolo 650').selected).toBe('Dolo');
+  });
+
+  it('recognises a hyphenated brand and its base', () => {
+    const match = matchDrugName('Moxikind-CV 625');
+    expect(match.selected?.toLowerCase()).toBe('moxikind-cv');
+  });
+
+  it('offers the brand when the engine misread a letter, without auto-selecting it', () => {
+    const scrawled = matchDrugName('Azithrall');
+    expect(scrawled.candidates[0]?.name).toBe('Azithral');
+    // 8 of 9 letters agree, so it stays a suggestion: the user confirms it.
+    expect(scrawled.selected).toBeNull();
+  });
+
+  it('reports both sources, so the About screen can credit them', () => {
+    const sources = formularySources();
+    expect(sources.map((source) => source.licence)).toEqual(
+      expect.arrayContaining(['public domain', 'MIT']),
+    );
+    expect(formularyBrandCount()).toBeGreaterThan(10_000);
   });
 
   it('offers nothing for a token too short to be a name', () => {

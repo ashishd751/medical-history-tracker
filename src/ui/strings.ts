@@ -402,7 +402,7 @@ export const strings = {
     privacy: 'Privacy',
     privacyBody: 'No account, no network, no analytics. Data stays in this app.',
     drugNamesSource:
-      'Drug names: RxNorm, U.S. National Library of Medicine (public domain). Scanning runs on this device.',
+      'Drug names: RxNorm (U.S. National Library of Medicine, public domain) and Indian brand names (MIT). Scanning runs on this device.',
   },
   units: {
     cm: 'cm',

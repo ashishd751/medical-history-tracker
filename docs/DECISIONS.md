@@ -1907,7 +1907,7 @@ Three further decisions came out of the data rather than the design:
 | Android · ML Kit   | **8 / 9**           | 1      | **3 / 9**               | 6 / 9                     |
 
 Against the label file the acceptance is met on **both** engines: all **8** samples it labels handwritten
-are flagged, and the Android miss is `IMG_3952`, which the label calls printed. **That label is wrong for
+are flagged, and the Android miss is **one sample the label calls printed**. **That label is wrong for
 this purpose**: the file is a prescription form whose doctor's handwriting fills the margins over a printed
 tick-list, and the iOS run correctly flagged it. Counting it as handwriting, the honest tallies are iOS
 **9 / 9** and Android **8 / 9**, with Android's three false positives being two rasterised PDFs and one
@@ -1920,10 +1920,10 @@ and its confidence is ignored, which is why iOS is clean.
 
 **Leave-one-out.** The rule has three fixed thresholds and no fitted parameters, so there is nothing to
 refit per fold; the useful equivalent is the **margin** of each sample to its threshold. The tightest
-cases are `IMG_4033` (handwriting, hit rate 0.073 against 0.15 — caught by the dictionary alone) and
-`IMG_4346` / `IMG_6496` (printed, irregularity 0.364 / 0.376 against 0.40 on Apple Vision). Removing any
-one sample does not move a threshold across its neighbours, but `IMG_4033` is the weakest true positive and
-is the sample to watch when more handwriting is added.
+cases are one handwriting sample (hit rate 0.073 against 0.15 — caught by the dictionary alone) and two
+printed ones (irregularity 0.364 and 0.376 against 0.40 on Apple Vision). Removing any one sample does not
+move a threshold across its neighbours, but that 0.073 sample is the weakest true positive and is the one
+to watch when more handwriting is added.
 
 **What this does NOT claim.** 18 samples from one household is a small, correlated set; the thresholds are
 fitted to it and will need review as samples grow. Field-level accuracy (drug names, doses, frequencies) is

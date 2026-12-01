@@ -115,9 +115,15 @@ approval. Never start the next phase unprompted.
 
 ## Phase 7 — Handwriting hardening
 
-- [ ] Handwriting detection + user override
+- [x] Handwriting detection + user override
+      — `assessHandwriting` (dictionary hit rate, line irregularity, ML Kit confidence as extra evidence,
+      authoritative user toggle), **calibrated on the owner's 18 labelled samples** and measured on both
+      engines: every sample labelled handwritten is flagged; printed false positives 0/9 on iOS and 3/9 on
+      Android. See ADR-071 and `docs/PHASE7-PROGRESS.md` (T9).
 - [ ] Persistent handwriting banner, save gate, candidate chips
 - [ ] Thresholds tuned on real samples; honest accuracy table in DECISIONS.md
+      — detection thresholds are now measured (ADR-071); **field-level accuracy** (drug names, doses,
+      frequencies) still awaits correct answers from the owner.
 
 ## Phase 8 — Polish and release
 

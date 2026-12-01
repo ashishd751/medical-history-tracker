@@ -3,6 +3,7 @@ export * from './classifier';
 export * from './documentFields';
 export * from './fields';
 export * from './frequency';
+export * from './handwriting';
 export * from './labParser';
 export * from './prescriptionParser';
 export * from './result';

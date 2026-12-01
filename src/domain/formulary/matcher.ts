@@ -201,6 +201,14 @@ export function resetFormularyCache(): void {
   index = null;
 }
 
+/** True when the formulary holds this name exactly (after normalisation). Used by the handwriting
+ * detector's dictionary signal, which must not build a trigram candidate list for every word. */
+export function isKnownDrugName(token: string): boolean {
+  const normalised = normaliseDrugToken(token);
+  if (normalised.length < MIN_TOKEN_LENGTH) return false;
+  return getIndex().byNormalised.has(normalised);
+}
+
 /**
  * The auto-select rule, on its own so the two thresholds can be tested without guessing at spellings:
  * the best candidate must clear `AUTO_SELECT_SCORE` and lead the runner-up by `AUTO_SELECT_MARGIN`.

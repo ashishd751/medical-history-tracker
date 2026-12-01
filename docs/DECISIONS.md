@@ -1769,4 +1769,45 @@ there is no special case. 9 parser tests, 3 prefill tests, 1 review-card test an
 it. Blood pressure is only written when **both** numbers are present — a lone systolic is not a
 measurement.
 
+---
+
+## ADR-071 Handwriting is detected by dictionary hit rate and line irregularity, never by confidence
+
+**Context.** ADR-016 measured the two engines on the same 13 real samples (7 handwritten, 6 printed):
+mean line confidence was Apple Vision 0.90 handwritten against 0.92 printed, ML Kit 0.66 against 0.77.
+At a 0.60 threshold Apple Vision flagged **0 of 7** handwritten samples and ML Kit **2 of 7**. Confidence
+is therefore not a handwriting classifier, and Phase 7's requirement is that all seven are flagged.
+
+**Decision — signals.** `src/domain/extraction/handwriting.ts` combines three signals, all computed from
+the engine-independent line list so both engines are handled by the same code:
+
+1. **Dictionary hit rate** — the share of words (3+ letters) found in the analyte dictionary, the
+   bundled formulary or `handwritingWords.ts` (a hand-written list of ~95 ordinary document words, no
+   licence). Below `0.55` it contributes up to `0.7` to the score: a page whose words are mostly unknown
+   is not language, it is a guess.
+2. **Line irregularity** — coefficient of variation of the box heights, at or above `0.25` contributing
+   `0.25`. Needs at least four boxes; fewer says nothing about a baseline.
+3. **Confidence, ML Kit only**, below `0.70` contributing `0.15`. Apple Vision's confidence is ignored
+   outright rather than half-trusted, because ADR-016 showed it does not separate the classes.
+
+`likely` is `score >= 0.5`, and **the user's toggle overrides everything** (still reporting the signals).
+
+**Decision — the prescription fallback.** Signals alone do not reach 7 of 7 without flagging printed
+pages, so a document the classifier called a **prescription** is handwriting-likely _unless_ strong
+evidence says printed: at least `0.75` of its words known, regular lines, and (on Android) a confident
+read. A printed prescription meets that bar because it names real drugs; a handwritten one cannot.
+
+**What is NOT claimed.** The thresholds `0.55`, `0.75`, `0.25`, `0.70` and `0.5` are **reasoned, not
+measured**: this session built the detector and its 11 unit tests but did **not** run it over the 13 real
+samples, so the "before and after" table against ADR-016, the printed false-positive count and the
+leave-one-out check are outstanding. That measurement is the next session's first job, and this ADR must
+be amended with its numbers rather than left as a design note.
+
+**Consequences.** The detector never decides that a document is _safe_; it decides whether to warn. A
+false positive costs a glance at the original, a false negative costs a wrong dose, so every ambiguous
+case resolves toward warning. Because the signals are engine-independent, they keep working when Phase 9
+adds a stronger reader. 11 tests cover: both engine shapes, the hit rate on printed against garbled
+pages, the irregularity measure and its four-box minimum, the Android-only confidence evidence, the
+prescription fallback in both directions, the user override in both directions, and the short-page case.
+
 Layout was re-checked at 360 dp and at font scale 1.3 in both themes.

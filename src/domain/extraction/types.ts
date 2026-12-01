@@ -10,6 +10,7 @@
  * pre-fills with the amber chip, and a field below the gate is simply **absent** — blank beats
  * wrong.
  */
+import type { DrugCandidate as DrugNameCandidate } from '../formulary/matcher';
 import type { BloodType, ReadingFlag } from '../vocabulary';
 
 export const OCR_ENGINE_IDS = ['apple-vision', 'ml-kit', 'unknown'] as const;
@@ -67,6 +68,13 @@ export interface ExtractedReading {
 /** One prescribed drug. Partial by design: a missing piece stays null rather than guessed. */
 export interface ExtractedMedication {
   readonly name: ExtractedField<string>;
+  /**
+   * Up to three formulary names the matcher would accept for what was read (ADR-069).
+   *
+   * Present even when the name was auto-corrected, so the review screen can offer "As read: …" and
+   * the other candidates; empty when the formulary has nothing close, which is not an error.
+   */
+  readonly nameCandidates: readonly DrugNameCandidate[];
   /** `500 mg`, as printed. */
   readonly strength: string | null;
   /** `tablet`, `capsule`, `syrup`, … in words. */

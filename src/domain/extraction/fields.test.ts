@@ -115,6 +115,7 @@ describe('pendingCheckKeys', () => {
     medications: [
       {
         name: { value: 'Metformin', confidence: 0.6, status: 'check' },
+        nameCandidates: [],
         strength: '500 mg',
         form: 'tablet',
         dose: null,

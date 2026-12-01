@@ -59,6 +59,9 @@ export function SettingsScreen() {
         <AppText variant="caption" color="muted">
           {strings.app.offline}
         </AppText>
+        <AppText variant="caption" color="muted">
+          {strings.settings.drugNamesSource}
+        </AppText>
       </AppCard>
 
       <AppText variant="caption" color="muted">

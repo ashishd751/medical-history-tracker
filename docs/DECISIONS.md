@@ -1680,4 +1680,51 @@ The `scan-row-*` test IDs stay, so the existing screen tests keep asserting the 
 
 **Consequences.** Values render in the grid's `subtitle` style, so a value the gate rejected is no
 longer muted by colour — the words "Could not read this" carry it, as they already did on Profile.
+
+---
+
+## ADR-069 Drug names come from RxNorm's prescribable subset, gated at 0.92
+
+**Context.** Phase 6 shipped no formulary (its T8 was never started), so a scanned prescription offered
+the raw token the engine produced. `Metformln` reached the form as `Metformln`, and the user had to
+spot the missing `i` against the original image. Phase 7 needs the name corrected when it is certain,
+and clearly flagged when it is not.
+
+**Decision — dataset.** The bundled asset is built from **RxNorm's Current Prescribable Content** only
+(`RxNorm_full_prescribe_*`), which is public domain and omits the restricted source vocabularies the
+full release carries. `scripts/build-formulary.ts` keeps English `RXNORM` atoms of type `IN`
+(ingredient), `PIN` (precise ingredient) and `BN` (brand name), drops chemical noise (names that do not
+start with a letter, `.-` notation, comma-number constructs) and de-duplicates by lower case. That
+yields **11,554 names in a 215 KB JSON asset**; the clinical-drug term types (`SCD`, `SBD`, …) are
+excluded because they spell out strength and dose form, which the record form already models in its own
+fields. The release date is recorded in the asset (`release`) and on the About screen.
+
+**Decision — synonyms.** `src/domain/formulary/synonyms.ts` bridges 22 INN/USAN pairs (`paracetamol` →
+`acetaminophen`, `salbutamol` → `albuterol`, `frusemide` → `furosemide`, …). Every entry is a generic
+name; no brand dataset is bundled. **Indian brand names mostly will not match**: the prescribable subset
+is a US product, so a prescription written with an Indian brand is left as read, with its Check chip —
+which is the honest outcome, not a failure to hide. Adopting an Indian brand dataset needs a licence
+review and the owner's agreement; it is not in this phase.
+
+**Decision — matching.** Normalise (lower case, strip dose form, strengths and punctuation), then take
+trigram candidates (Dice) and re-rank by Damerau-Levenshtein, which counts a transposition as one edit —
+the error OCR actually makes. **Auto-select only when the best score is at least 0.92 and leads the
+runner-up by at least 0.08** (with a 1e-9 epsilon so binary floating point cannot decide a drug name);
+otherwise the token stays as read, is chipped, and the top three candidates are offered. Candidates
+below 0.70 are not offered at all: `Nimesulide` scored `glimepiride` at 0.55, and a list of near-misses
+would teach the user to ignore the feature. A hit that differs from the printed token only in case keeps
+the printed spelling (`Metformin` stays `Metformin`); a real correction replaces it and the original is
+kept in the row's notes as `read as …`.
+
+**Decision — loading.** The asset is `require`d inside the function that needs it, so Metro evaluates it
+on the first prescription review instead of at app start; the trigram index is built on that same first
+call and cached. A cold build took **26 ms in Node** on the development machine. The on-device figure is
+recorded in the Phase 7 measurement ADR (T6), not claimed here.
+
+**Consequences.** An auto-correction is invisible to the confidence gate — the name is now a known drug
+— so the review screen must always show what was read: that is Phase 7's "As read: …" chip (D6). A name
+the matcher changed is still `source = 'ocr'` and still carries `reviewed_at` only once the user confirms
+it. The About section of Settings carries the NLM attribution line. 16 matcher tests and 4 parser tests
+cover the rules, including the two thresholds as standalone cases.
+
 Layout was re-checked at 360 dp and at font scale 1.3 in both themes.

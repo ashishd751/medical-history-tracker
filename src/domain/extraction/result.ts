@@ -47,6 +47,9 @@ export const extractionResultSchema = z.object({
   medications: z.array(
     z.object({
       name: fieldSchema,
+      nameCandidates: z
+        .array(z.object({ name: z.string().min(1), score: z.number().min(0).max(1) }))
+        .default([]),
       strength: z.string().nullable(),
       form: z.string().nullable(),
       dose: z.string().nullable(),

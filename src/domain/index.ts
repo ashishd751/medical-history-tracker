@@ -5,6 +5,7 @@ export * from './bloodPressure';
 export * from './bmi';
 export * from './export';
 export * from './extraction';
+export * from './formulary';
 export * from './limits';
 export * from './profile';
 export * from './units';

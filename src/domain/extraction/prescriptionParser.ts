@@ -7,6 +7,7 @@
  * whose name cannot be read confidently is dropped — blank beats wrong — and the line is still in the
  * recognised text, so the user can type it.
  */
+import { matchDrugName, normaliseDrugToken } from '../formulary/matcher';
 import {
   parseBloodGroup,
   parseDoctorName,
@@ -17,7 +18,13 @@ import {
 import { capOcrText, fieldFrom } from './fields';
 import { normalizeFrequency, readDurationDays } from './frequency';
 import { gateConfidence } from './thresholds';
-import type { ExtractedMedication, ExtractionResult, OcrEngineId, OcrLine } from './types';
+import type {
+  ExtractedField,
+  ExtractedMedication,
+  ExtractionResult,
+  OcrEngineId,
+  OcrLine,
+} from './types';
 
 const FORMS: Readonly<Record<string, string>> = {
   tab: 'tablet',
@@ -88,15 +95,33 @@ export function parseDrugLine(
   const nameField = fieldFrom(name, confidence, engine);
   if (!nameField) return null;
 
+  // What the formulary makes of it (ADR-069). A confident match replaces the token — the engine
+  // misread a known drug — and an uncertain one keeps the token but *chips* it, because a close
+  // formulary name and a misread one look identical to everything downstream of here.
+  const match = matchDrugName(name);
+  const corrected = match.selected;
+  const candidates = match.candidates;
+  // A hit that differs only in case is the same word the prescription already printed (`Metformin`
+  // against the formulary's `metformin`), so the form keeps the printed spelling. Only a real
+  // correction — a different word, or a synonym bridge — replaces what the user sees.
+  const sameWord = corrected !== null && normaliseDrugToken(corrected) === normaliseDrugToken(name);
+  const nameValue: ExtractedField<string> = {
+    value: corrected && !sameWord ? corrected : nameField.value,
+    confidence: nameField.confidence,
+    status: corrected ? nameField.status : candidates.length > 0 ? 'check' : nameField.status,
+  };
+
   const frequency = normalizeFrequency(rest);
   const notes: string[] = [];
   if (frequency) notes.push(`printed as ${frequency.raw}`);
+  if (corrected && corrected.toLowerCase() !== name.toLowerCase()) notes.push(`read as ${name}`);
 
   const durationDays = readDurationDays(rest);
   const dose = DOSE_PATTERN.exec(rest);
 
   return {
-    name: nameField,
+    name: nameValue,
+    nameCandidates: candidates,
     strength: strengthMatch ? `${strengthMatch[1]} ${strengthMatch[2]}` : null,
     form: formWord,
     dose: dose?.[1] && dose[2] ? `${dose[1]} ${dose[2].toLowerCase()}` : null,

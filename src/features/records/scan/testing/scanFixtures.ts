@@ -49,6 +49,7 @@ export function syntheticExtraction(overrides: Partial<ExtractionResult> = {}): 
     medications: [
       {
         name: { value: 'Syntheticmed', confidence: 0.7, status: 'check' },
+        nameCandidates: [],
         strength: '500 mg',
         form: 'tablet',
         dose: '1 tablet',

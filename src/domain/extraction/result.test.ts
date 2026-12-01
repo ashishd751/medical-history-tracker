@@ -12,6 +12,7 @@ const result: ExtractionResult = {
   patientName: null,
   doctorName: { value: 'Dr Synthetic', confidence: 0.6, status: 'check' },
   facility: null,
+  vitals: null,
   bloodType: null,
   readings: [],
   medications: [

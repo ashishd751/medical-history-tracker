@@ -25,6 +25,7 @@ import type {
   OcrEngineId,
   OcrLine,
 } from './types';
+import { parseVitals } from './vitals';
 
 const FORMS: Readonly<Record<string, string>> = {
   tab: 'tablet',
@@ -169,6 +170,7 @@ export function parsePrescription(
     doctorName: parseDoctorName(lines, engine),
     facility: parseFacility(lines, engine),
     bloodType: parseBloodGroup(lines, engine),
+    vitals: parseVitals(lines, engine),
     readings: [],
     medications,
     text: capOcrText(lines.map((line) => line.text).join('\n')),

@@ -20,6 +20,7 @@ export function syntheticExtraction(overrides: Partial<ExtractionResult> = {}): 
     // The gate rejected the facility: it is absent, never an empty field.
     facility: null,
     bloodType: { value: 'O+', confidence: 0.94, status: 'confident' },
+    vitals: null,
     readings: [
       {
         analyteId: 'hemoglobin',

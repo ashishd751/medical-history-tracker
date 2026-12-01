@@ -88,6 +88,15 @@ export interface ExtractedMedication {
   readonly raw: string;
 }
 
+/** Vitals a document states in its header (ADR-070). Every value is optional by nature. */
+export interface ExtractedVitals {
+  readonly weightKg: ExtractedField<number> | null;
+  readonly heightCm: ExtractedField<number> | null;
+  readonly systolic: ExtractedField<number> | null;
+  readonly diastolic: ExtractedField<number> | null;
+  readonly pulse: ExtractedField<number> | null;
+}
+
 /** The whole extraction: what the form is seeded with, and what the save gate counts. */
 export interface ExtractionResult {
   readonly kind: ExtractionKind;
@@ -98,6 +107,8 @@ export interface ExtractionResult {
   readonly doctorName: ExtractedField<string> | null;
   readonly facility: ExtractedField<string> | null;
   readonly bloodType: ExtractedField<BloodType> | null;
+  /** Height, weight, blood pressure and pulse printed on the document, or `null` when it has none. */
+  readonly vitals: ExtractedVitals | null;
   readonly readings: readonly ExtractedReading[];
   readonly medications: readonly ExtractedMedication[];
   /** The raw recognised text, capped by `capOcrText`. Shown in the collapsible section. */

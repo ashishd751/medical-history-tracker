@@ -1727,4 +1727,46 @@ the matcher changed is still `source = 'ocr'` and still carries `reviewed_at` on
 it. The About section of Settings carries the NLM attribution line. 16 matcher tests and 4 parser tests
 cover the rules, including the two thresholds as standalone cases.
 
+---
+
+## ADR-070 Vitals are read from the document, in storage units, and fill the form's own fields
+
+**Context.** Phase 6 recorded "vitals in a scan" as unbuildable because `ExtractionResult` had no
+vitals field, so a `BP 130/80` or `Wt 70 kg` written at the top of a prescription never reached the
+profile. It is buildable: a prescription header is where a doctor writes exactly those values, and the
+record form already has fields for height, weight and blood pressure. The profile sync already derives
+everything from `measurement` rows, so a value that reaches the form reaches the profile.
+
+**Decision.** `ExtractionResult` gains `vitals: ExtractedVitals | null` with `weightKg`, `heightCm`,
+`systolic`, `diastolic` and `pulse`, each an `ExtractedField<number>`. `parseVitals` reads a labelled
+`BP`/`Blood pressure`, an unlabelled `130/80` **only** when the document also says `mmHg` (a date must
+never become a blood pressure), `Wt`/`Weight` in kg or lb, `Ht`/`Height` in cm or m, and
+`Pulse`/`PR`/`HR`/`Heart rate`. Pounds become kilograms and metres become centimetres at parse time, so
+the contract is metric like every other stored measurement. Each value passes the engine's confidence
+gate, so a doubtful `BP` arrives with a Check chip and a value below the gate arrives not at all, and
+each is range-checked (weight 1–400 kg, height 30–250 cm, systolic 50–300, diastolic 20–200, pulse
+20–250): `BP 480/20` is a misread, not a vital sign.
+
+**Not read, deliberately.** Temperature and SpO₂ are optional in the handoff and the record form has no
+field for either. Parsing a value that cannot be shown or stored would be dead data pretending to be a
+feature, so the contract does not carry them.
+
+**Form and profile.** The record form gains a `pulse` input (schema range 20–250, `vital-pulse` test
+ID); the four existing fields keep theirs. `prefillFromExtraction(extraction, unitSystem)` now
+**converts** to the user's display units — filling `70` into a field labelled `lb` would have stored
+31.8 kg — and `toRecordInput` writes the five values as `measurement` rows, so the existing profile sync
+and its "Profile updated" sheet work unchanged. The review card shows the vitals in the same
+`AppFactGrid` tiles as the general facts, each with its own Check chip; their pending keys
+(`vital.weight`, `vital.height`, `vital.systolic`, `vital.diastolic`, `vital.pulse`) are header-like, so
+a deleted reading row cannot remove them.
+
+**Compatibility.** The Zod schema for the persisted extraction defaults `vitals` to `null`, so a draft
+written before this change (or an old backup) still parses rather than being discarded.
+
+**Consequences.** A scan can now change the profile: a document that states a different weight produces
+a measurement row and the profile sheet. That is intended and is the same path a typed record takes;
+there is no special case. 9 parser tests, 3 prefill tests, 1 review-card test and 1 gate-key test cover
+it. Blood pressure is only written when **both** numbers are present — a lone systolic is not a
+measurement.
+
 Layout was re-checked at 360 dp and at font scale 1.3 in both themes.

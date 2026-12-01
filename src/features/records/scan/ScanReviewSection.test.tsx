@@ -52,6 +52,27 @@ describe('ScanReviewSection', () => {
     await waitFor(() => expect(screen.getByTestId('scan-original-sheet')).toBeOnTheScreen());
   });
 
+  it('shows the vitals the document printed, with their own Check chips', async () => {
+    await renderSection({
+      extraction: syntheticExtraction({
+        vitals: {
+          systolic: { value: 130, confidence: 0.9, status: 'confident' },
+          diastolic: { value: 80, confidence: 0.9, status: 'confident' },
+          pulse: { value: 72, confidence: 0.7, status: 'check' },
+          weightKg: null,
+          heightCm: null,
+        },
+      }),
+      pending: ['vital.pulse'],
+    });
+
+    expect(screen.getByTestId('scan-vitals')).toBeOnTheScreen();
+    expect(screen.getByText('130/80')).toBeOnTheScreen();
+    // Only the doubtful pulse carries a chip.
+    expect(screen.getByTestId('scan-vital-pulse-check')).toBeOnTheScreen();
+    expect(screen.queryByTestId('scan-vital-bp-check')).toBeNull();
+  });
+
   it('shows a Check chip only for a key that is still pending', async () => {
     await renderSection({ pending: ['patientName', 'date'] });
 

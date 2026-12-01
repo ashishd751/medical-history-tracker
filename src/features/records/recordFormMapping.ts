@@ -97,6 +97,8 @@ export function toRecordInput(
   const diastolic = toNumber(values.diastolic);
   if (systolic !== null && diastolic !== null)
     vitals.push({ kind: 'bp', v1: systolic, v2: diastolic });
+  const pulse = toNumber(values.pulse);
+  if (pulse !== null) vitals.push({ kind: 'pulse', v1: pulse });
 
   return {
     date: values.date,
@@ -195,6 +197,7 @@ export function toFormValues(
     weight: displayValue(weight?.v1, unitSystem, 'weight'),
     systolic: bp ? String(bp.v1) : '',
     diastolic: bp?.v2 !== null && bp?.v2 !== undefined ? String(bp.v2) : '',
+    pulse: find('pulse')?.v1 !== undefined ? String(find('pulse')?.v1) : '',
   };
 }
 

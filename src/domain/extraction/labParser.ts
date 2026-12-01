@@ -28,6 +28,7 @@ import { capOcrText } from './fields';
 import { rebuildRowsFromBounds } from './rows';
 import { gateConfidence } from './thresholds';
 import type { ExtractedReading, ExtractionResult, OcrEngineId, OcrLine } from './types';
+import { parseVitals } from './vitals';
 
 /** H/L markers as reports print them, including the arrows some labs use. */
 const FLAG_TOKEN = /(?:^|\s)(h|high|hh|l|low|ll|abn|abnormal)(?:\s|$)|\*|↑|↓/i;
@@ -315,6 +316,7 @@ export function parseLabReport(
     doctorName: parseDoctorName(aligned, engine),
     facility: parseFacility(aligned, engine),
     bloodType: parseBloodGroup(aligned, engine),
+    vitals: parseVitals(lines, engine),
     readings,
     medications: [],
     // The text the user reviews is the engine's own output, untouched by the alignment.

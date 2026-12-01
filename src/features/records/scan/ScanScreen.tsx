@@ -70,7 +70,7 @@ function openRecordForm(router: ReturnType<typeof useRouter>): void {
 }
 
 export function ScanScreen({ source, kind }: ScanScreenProps) {
-  const { personId } = useSession();
+  const { personId, unitSystem } = useSession();
   const router = useRouter();
   const [draftId] = useState(() => uuidv7());
   const deps = useMemo(() => createScanDeps(), []);
@@ -109,7 +109,7 @@ export function ScanScreen({ source, kind }: ScanScreenProps) {
             recordId: null,
             draftId,
             writtenAt: Date.now(),
-            values: prefillFromExtraction(outcome.extraction),
+            values: prefillFromExtraction(outcome.extraction, unitSystem),
             attachments: outcome.staged,
             scan: first
               ? {
@@ -148,7 +148,7 @@ export function ScanScreen({ source, kind }: ScanScreenProps) {
     return () => {
       active = false;
     };
-  }, [deps, personId, source, kind, draftId, router]);
+  }, [deps, personId, source, kind, draftId, router, unitSystem]);
 
   const cancelScan = () => {
     // The service checks this between pages, so a long PDF stops promptly rather than instantly.

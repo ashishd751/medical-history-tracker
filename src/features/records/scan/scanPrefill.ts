@@ -12,7 +12,15 @@
  * - the same row carries its `scanKey` (`reading.0`), so its Check chip stays with it when a
  *   neighbouring row is deleted (ADR-066).
  */
-import { type ExtractionKind, type ExtractionResult, type RecordKind, rowScanKey } from '@/domain';
+import {
+  cmToIn,
+  type ExtractionKind,
+  type ExtractionResult,
+  kgToLb,
+  type RecordKind,
+  rowScanKey,
+  type UnitSystem,
+} from '@/domain';
 import { todayIso } from '@/lib/dates';
 import { recordKindLabel } from '@/ui';
 
@@ -35,14 +43,35 @@ function durationText(days: number | null): string {
 }
 
 /**
+ * A vitals value as the form shows it: the user's display units, rounded the way `toFormValues` does.
+ *
+ * A scan reads metric (the storage unit). If the user works in imperial, the form field is labelled
+ * `lb` or `in`, so the value has to be converted here — filling `70` into a field labelled `lb` would
+ * store 31.8 kg on save.
+ */
+function vitalText(
+  value: number | null | undefined,
+  unitSystem: UnitSystem,
+  kind: 'height' | 'weight',
+): string {
+  if (value === null || value === undefined) return '';
+  const shown = unitSystem === 'metric' ? value : kind === 'height' ? cmToIn(value) : kgToLb(value);
+  return String(Math.round(shown * 10) / 10);
+}
+
+/**
  * The form the user reviews.
  *
  * The title is pre-filled from the record type because the schema requires one: leaving it blank
  * would make the very first Save fail validation on a form that looks complete. The user can change
  * it, and the scan banner already says the details need checking.
  */
-export function prefillFromExtraction(extraction: ExtractionResult): RecordFormValues {
+export function prefillFromExtraction(
+  extraction: ExtractionResult,
+  unitSystem: UnitSystem = 'metric',
+): RecordFormValues {
   const kind = recordKindFor(extraction.kind);
+  const vitals = extraction.vitals;
 
   return {
     ...EMPTY_RECORD_FORM,
@@ -51,6 +80,11 @@ export function prefillFromExtraction(extraction: ExtractionResult): RecordFormV
     title: recordKindLabel(kind),
     doctorName: extraction.doctorName?.value ?? '',
     facility: extraction.facility?.value ?? '',
+    height: vitalText(vitals?.heightCm?.value, unitSystem, 'height'),
+    weight: vitalText(vitals?.weightKg?.value, unitSystem, 'weight'),
+    systolic: vitals?.systolic ? String(vitals.systolic.value) : '',
+    diastolic: vitals?.diastolic ? String(vitals.diastolic.value) : '',
+    pulse: vitals?.pulse ? String(vitals.pulse.value) : '',
     medications: extraction.medications.map((medication, index) => ({
       name: medication.name.value,
       dose: medication.dose ?? medication.strength ?? '',

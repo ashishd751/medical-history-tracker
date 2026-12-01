@@ -98,6 +98,49 @@ export function ScanReviewSection({
     },
   ];
 
+  /**
+   * Vitals the document printed, in the same tiles and with the same chips as the general facts
+   * (ADR-070). Storage units (kg, cm, mmHg, bpm) are shown as-is: the form converts to the user's
+   * display units, and a review card that silently changed units would be a second place to get it
+   * wrong.
+   */
+  const vitals = extraction.vitals;
+  const vitalFacts: AppFact[] = [];
+  if (vitals) {
+    if (vitals.weightKg) {
+      vitalFacts.push({
+        label: `${strings.onboarding.weight} (${strings.units.kg})`,
+        value: String(vitals.weightKg.value),
+        accessory: checkChip('vital.weight', 'scan-vital-weight'),
+        testID: 'scan-vital-weight',
+      });
+    }
+    if (vitals.heightCm) {
+      vitalFacts.push({
+        label: `${strings.onboarding.height} (${strings.units.cm})`,
+        value: String(vitals.heightCm.value),
+        accessory: checkChip('vital.height', 'scan-vital-height'),
+        testID: 'scan-vital-height',
+      });
+    }
+    if (vitals.systolic && vitals.diastolic) {
+      vitalFacts.push({
+        label: `${strings.labels.measurement.bp} (${strings.units.mmHg})`,
+        value: `${vitals.systolic.value}/${vitals.diastolic.value}`,
+        accessory: checkChip('vital.systolic', 'scan-vital-bp'),
+        testID: 'scan-vital-bp',
+      });
+    }
+    if (vitals.pulse) {
+      vitalFacts.push({
+        label: `${strings.onboarding.pulse} (${strings.units.bpm})`,
+        value: String(vitals.pulse.value),
+        accessory: checkChip('vital.pulse', 'scan-vital-pulse'),
+        testID: 'scan-vital-pulse',
+      });
+    }
+  }
+
   return (
     <View style={styles.root} testID="scan-review">
       {previewUri ? (
@@ -123,6 +166,12 @@ export function ScanReviewSection({
       <AppCard variant="quiet" testID="scan-read">
         <AppFactGrid facts={facts} columns={2} />
       </AppCard>
+
+      {vitalFacts.length > 0 ? (
+        <AppCard variant="quiet" testID="scan-vitals">
+          <AppFactGrid facts={vitalFacts} columns={2} />
+        </AppCard>
+      ) : null}
 
       <AppButton
         label={textOpen ? strings.scan.hideRecognisedText : strings.scan.recognisedText}

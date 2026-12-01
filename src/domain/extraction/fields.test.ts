@@ -98,6 +98,7 @@ describe('pendingCheckKeys', () => {
     doctorName: null,
     facility: null,
     bloodType: null,
+    vitals: null,
     readings: [
       {
         analyteId: 'hemoglobin',
@@ -136,6 +137,21 @@ describe('pendingCheckKeys', () => {
     expect(
       pendingCheckKeys({ ...result, patientName: null, readings: [], medications: [] }),
     ).toEqual([]);
+  });
+
+  it('counts a doubtful vital, and ignores a confident one (ADR-070)', () => {
+    const keys = pendingCheckKeys({
+      ...result,
+      vitals: {
+        weightKg: { value: 70, confidence: 0.7, status: 'check' },
+        heightCm: { value: 170, confidence: 0.95, status: 'confident' },
+        systolic: null,
+        diastolic: null,
+        pulse: null,
+      },
+    });
+    expect(keys).toContain('vital.weight');
+    expect(keys).not.toContain('vital.height');
   });
 
   it('mints row keys from the same helper the form row carries', () => {

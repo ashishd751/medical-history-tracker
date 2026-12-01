@@ -52,6 +52,7 @@ export const strings = {
     step2Title: 'Body',
     height: 'Height',
     weight: 'Weight',
+    pulse: 'Pulse',
     bloodType: 'Blood type',
     step3Title: 'Health basics',
     step3Hint: 'You can skip this and add it later.',
@@ -410,6 +411,7 @@ export const strings = {
     in: 'in',
     lb: 'lb',
     bpm: 'bpm',
+    mmHg: 'mmHg',
     celsius: '°C',
   },
   labels: {

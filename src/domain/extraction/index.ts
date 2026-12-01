@@ -9,3 +9,4 @@ export * from './result';
 export * from './rows';
 export * from './thresholds';
 export * from './types';
+export * from './vitals';

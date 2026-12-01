@@ -157,7 +157,7 @@ describe('label matching', () => {
 describe('parseLabReport on a table the engine read column by column', () => {
   /**
    * Apple Vision reports a printed table as blocks: labels, then values, then ranges. This is the
-   * shape a real Lupin report produced — the recognised text was perfect and the parser found
+   * shape a real report produced — the recognised text was perfect and the parser found
    * nothing, because no value ever shared a line with its label.
    */
   const BLOCK_TABLE = [
@@ -286,17 +286,17 @@ describe('parseLabReport on a table the engine read column by column', () => {
       iosLines([
         'Name',
         ': Mr. Synthetic Person',
-        'Collected : 29/Nov/2026 09:20',
+        'Collected : 02/Nov/2026 09:20',
         'Dr. A. Synthetic',
-        'LUPIN',
+        'SYNTHETIC',
         'DIAGNOSTICS®',
         ...BLOCK_TABLE,
       ]),
       { engine: 'apple-vision' },
     );
     expect(withHeader.patientName?.value).toBe('Synthetic Person');
-    expect(withHeader.date?.value).toBe('2026-11-29');
+    expect(withHeader.date?.value).toBe('2026-11-02');
     expect(withHeader.doctorName?.value).toBe('Dr. A. Synthetic');
-    expect(withHeader.facility?.value).toBe('LUPIN DIAGNOSTICS');
+    expect(withHeader.facility?.value).toBe('SYNTHETIC DIAGNOSTICS');
   });
 });

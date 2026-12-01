@@ -56,7 +56,7 @@ export function readDate(text: string): string | null {
     return dayFirst ?? monthFirst;
   }
 
-  // `29/Nov/2026` and `29-Nov-2026` as well as `29 November 2026`.
+  // `02/Nov/2026` and `02-Nov-2026` as well as `2 November 2026`.
   const named = /\b(\d{1,2})[\s/-]([a-z]{3,9})[\s,/-]+(\d{4})\b/i.exec(text);
   const namedMonthFirst = /\b([a-z]{3,9})[\s-](\d{1,2}),?[\s-]+(\d{4})\b/i.exec(text);
   const candidates: [string, string, string][] = [];
@@ -175,7 +175,7 @@ export function readFacilityName(text: string): string | null {
 }
 
 /**
- * A letterhead the engine split over two lines: "LUPIN" then "DIAGNOSTICS®".
+ * A letterhead the engine split over two lines: "SYNTHETIC" then "DIAGNOSTICS®".
  *
  * Safe to join only because the second line is a bare facility word and the first is a short,
  * capitalised name with no digits — anything else is left alone rather than guessed at.
@@ -212,7 +212,7 @@ export function parseFacility(
   return null;
 }
 
-/** `: Mr.ASHISH DESHPANDE` on the line under a `Name` label. */
+/** `: Mr.SYNTHETIC PERSON` on the line under a `Name` label. */
 const NAME_VALUE =
   /^:?\s*(?:[Mm]r\.?|[Mm]rs\.?|[Mm]s\.?|[Mm]aster|[Dd]r\.?)?\s*([A-Z][A-Za-z.'-]*(?:\s+[A-Z][A-Za-z.'-]*){0,3})\s*$/;
 

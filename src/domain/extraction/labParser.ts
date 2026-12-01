@@ -79,7 +79,7 @@ function lowerConfidence(a: number | null, b: number | null): number | null {
  *
  * Apple Vision reports a printed table as blocks: every label, then every value, then every range,
  * then every unit. A line-by-line parser sees labels with no numbers and numbers with no labels, so
- * it returns nothing — which is exactly what a real Lupin report did on an iPhone while the
+ * it returns nothing — which is exactly what a real report did on an iPhone while the
  * recognised text was perfect. This pass finds a run of label lines followed directly by a run of
  * value lines (and, when present, a run of range lines), pairs them in order, and emits one
  * `label value range` line per row for the normal parser to read.

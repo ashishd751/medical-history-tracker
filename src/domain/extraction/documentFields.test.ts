@@ -29,9 +29,9 @@ describe('readDate', () => {
   });
 
   it('reads the day-first named-month form laboratories print', () => {
-    // A real Lupin report writes "Collected : 29/Nov/2026 09:20", which used to be skipped.
-    expect(readDate('Collected : 29/Nov/2026 09:20')).toBe('2026-11-29');
-    expect(readDate('29-Nov-2026')).toBe('2026-11-29');
+    // A real report writes "Collected : 02/Nov/2026 09:20", which used to be skipped.
+    expect(readDate('Collected : 02/Nov/2026 09:20')).toBe('2026-11-02');
+    expect(readDate('02-Nov-2026')).toBe('2026-11-02');
   });
 
   it('rejects a date the calendar does not have', () => {
@@ -123,10 +123,10 @@ describe('the header fields a real letterhead splits over two lines', () => {
 
   it('joins a letterhead the engine split in two, and drops the trademark sign', () => {
     const lines = [
-      { text: 'LUPIN', page: 1, confidence: 0.95, bounds: null },
+      { text: 'SYNTHETIC', page: 1, confidence: 0.95, bounds: null },
       { text: 'DIAGNOSTICS®', page: 1, confidence: 0.95, bounds: null },
     ];
-    expect(parseFacility(lines, 'apple-vision')?.value).toBe('LUPIN DIAGNOSTICS');
+    expect(parseFacility(lines, 'apple-vision')?.value).toBe('SYNTHETIC DIAGNOSTICS');
   });
 
   it('does not join a bare word to the previous line unless it is a name', () => {

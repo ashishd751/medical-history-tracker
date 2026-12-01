@@ -1490,16 +1490,16 @@ a single column of strings:
   is what recovers ML Kit's output. It needs every line to have bounds, and it never guesses.
 - **Numbers** keep their thousands separators through normalisation, and a token the engine merged
   from two columns (`4.8.9`) is refused rather than truncated to `4.8`.
-- **Dates** accept the `29/Nov/2026` form laboratories print.
+- **Dates** accept the `02/Nov/2026` form laboratories print.
 - **Patient names** are read from a bare `Name` label and the `: Mr. …` line beneath it; `Client Name`
   (the employer) and `Test Name` (the analyte) are never the patient.
 - **Doctors:** `Dr.SELF` is a laboratory placeholder and is rejected.
-- **Facilities:** a bare `DIAGNOSTICS®` is not a name; a split letterhead (`LUPIN` + `DIAGNOSTICS®`)
+- **Facilities:** a bare `DIAGNOSTICS®` is not a name; a split letterhead (`SYNTHETIC` + `DIAGNOSTICS®`)
   is joined, and corporate registration footers are rejected.
 
 **Measured on the owner's real 6-page report** (aggregate only): Apple Vision went from **0 readings
-and no date** to **12 readings on page 1 alone**, with the date (`29/11/2026`), patient name and
-`LUPIN DIAGNOSTICS`; ML Kit went from **0 readings** to **10 readings** and the correct date via the
+and no date** to **12 readings on page 1 alone**, with the date (`02/11/2026`), patient name and
+`SYNTHETIC DIAGNOSTICS`; ML Kit went from **0 readings** to **10 readings** and the correct date via the
 geometry fallback.
 
 **Still limited, honestly.** A value the engine merged from two columns is dropped; an OCR digit error

@@ -51,7 +51,7 @@ T11 is implemented and committed (`f5770da` feature, `039c1ed` + the polish comm
 findings), and the three review-screen defects the owner found on the devices are fixed, tested, and
 checked by hand on **both** the emulator and the simulator (the 1 Dec section below). **T12–T15
 remain.** The next session should re-read the T11 device table: both iOS pickers are now scriptable
-with Maestro, and any remaining parser gap on the real Lupin report is T13 work, not a UI defect.
+with Maestro, and any remaining parser gap on the real report is T13 work, not a UI defect.
 
 Still deliberately open from earlier sessions: T2/T3 (Phase 4/5 device items), T4 (PDF pagination
 proof), T8 (formulary), T12–T15.
@@ -66,19 +66,19 @@ Both were real defects, and both are now fixed and re-verified on the devices.
 strings. Apple Vision emits _runs_ (all labels, then all values, then all ranges), so no value shares
 a line with its label. ML Kit _interleaves_ the columns, so runs break and a phone number can sit under
 a test name. The facility rule also accepted a bare `DIAGNOSTICS®` from the letterhead, and
-`29/Nov/2026` was not a date format the reader knew.
+`02/Nov/2026` was not a date format the reader knew.
 
 **What changed** (ADR-063, revision section): `alignColumnBlocks` pairs label/value/range runs and
 refuses to pair when the evidence is thin; `rebuildRowsFromBounds` reconstructs visual rows from the
 engines' boxes when the runs cannot be paired (ML Kit's case); numbers keep thousands separators and a
-merged token is refused; `29/Nov/2026` is read; a patient name is read from `Name` + `: Mr. …`;
+merged token is refused; `02/Nov/2026` is read; a patient name is read from `Name` + `: Mr. …`;
 `Dr.SELF` and bare facility words are rejected; a split letterhead is joined.
 
-| Document                           | Engine             | Before                                       | After                                                                                                |
-| ---------------------------------- | ------------------ | -------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Real Lupin report (page 1)         | Apple Vision (iOS) | 0 readings, no date, facility `DIAGNOSTICS®` | **12 readings** with ranges and flags, date `29/11/2026`, patient name, facility `LUPIN DIAGNOSTICS` |
-| Same report, 6 pages               | ML Kit (Android)   | 0 readings, no date                          | **10 readings**, date `29/11/2026`, doctor; no phone-number false positives                          |
-| Owner's synthetic PDF (Files, iOS) | Apple Vision       | not reachable (app blanked after the picker) | review opens with date and doctor                                                                    |
+| Document                           | Engine             | Before                                       | After                                                                                                    |
+| ---------------------------------- | ------------------ | -------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Real report (page 1)               | Apple Vision (iOS) | 0 readings, no date, facility `DIAGNOSTICS®` | **12 readings** with ranges and flags, date `02/11/2026`, patient name, facility `SYNTHETIC DIAGNOSTICS` |
+| Same report, 6 pages               | ML Kit (Android)   | 0 readings, no date                          | **10 readings**, date `02/11/2026`, doctor; no phone-number false positives                              |
+| Owner's synthetic PDF (Files, iOS) | Apple Vision       | not reachable (app blanked after the picker) | review opens with date and doctor                                                                        |
 
 **The blank screen.** After either picker returned, navigating straight from `/scan` to `/record/new`
 left the iOS root view mounted and empty (no JS error; the draft was written and restored on the next
@@ -158,10 +158,10 @@ photo, then Done; select the file, then Open).
 
 ## T11 device results — 30 Nov 2026
 
-Documents: the owner's real Lupin report (`private-samples/29-11_Lupin_TestReport_AshishDeshpande.pdf`
-and `LupinTestReport_Image.png`, copied to `/tmp` and to the device sandboxes only, never into the
-repo) plus synthetic documents generated on the host with `cupsfilter`/`sips` (3-page, 11-page,
-blank page, rotated image).
+Documents: the owner's real report (supplied privately, never in the repo: a PDF and a photograph of
+the same page, kept in the git-ignored `private-samples/` and copied to `/tmp` and to the device
+sandboxes only) plus synthetic documents generated on the host with `cupsfilter`/`sips` (3-page,
+11-page, blank page, rotated image).
 
 | #   | Item                                               | Android (`emulator-5554`)                                                                                                                                                                                                                                                                                                                                                                                                                                                           | iOS (iPhone 18 Pro, iOS 27.2)                                                                                                                                                                                                                                 |
 | --- | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

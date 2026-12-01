@@ -25,6 +25,27 @@ while IFS= read -r f; do
   esac
 done <<<"$staged"
 
+# Local denylist (Phase 7, A1). `private-samples/.denylist` is git-ignored and holds one term per
+# line: a real name, lab, doctor, filename stem or date that must never appear in a tracked file.
+# It does not exist on a fresh clone, which is why the whole block is guarded by -f. The message
+# prints the line number, never the term, so the guard cannot become the leak.
+denylist="private-samples/.denylist"
+if [ -f "$denylist" ]; then
+  added=$(git diff --cached -U0 --text -- . ':(exclude)private-samples' \
+    | grep -E '^\+' | grep -vE '^\+\+\+' || true)
+  number=0
+  while IFS= read -r raw || [ -n "$raw" ]; do
+    number=$((number + 1))
+    term=$(printf '%s' "$raw" | tr -d '\r' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+    case "$term" in '' | '#'*) continue ;; esac
+    if printf '%s' "$added" | grep -qiF -- "$term"; then
+      echo "✖ Blocked: the staged changes contain term #$number from $denylist."
+      echo "  Real sample identifiers must never be committed (AGENTS.md, 'Privacy of real samples')."
+      fail=1
+    fi
+  done <"$denylist"
+fi
+
 email=$(git config --get user.email || true)
 if [ "$email" != "ashishd751@gmail.com" ]; then
   echo "✖ Blocked: git user.email is '${email:-<unset>}'."

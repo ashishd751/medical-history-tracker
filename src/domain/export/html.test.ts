@@ -15,15 +15,15 @@ function model(overrides: Partial<ExportHtmlModel> = {}): ExportHtmlModel {
       { label: 'Last BP', value: '120/80 mmHg on 01/11/2026' },
       { label: 'Current medication', value: 'Syntheticstatin 10 mg' },
     ],
-    summary: '2 records · 01/10/2026 – 02/11/2026',
+    summary: '2 records · 01/02/2025 – 14/03/2025',
     exportedOn: 'Exported on 27/11/2026',
     columns: DEFAULT_EXPORT_COLUMNS.map((id) => ({ id, label: id })),
     rows: [
       {
         id: 'r1',
-        cells: ['02/11/2026', 'Headache', 'Dr Test', 'Migraine', 'Hb 13.5 g/dL', 'Synthetic'],
+        cells: ['14/03/2025', 'Headache', 'Dr Test', 'Migraine', 'Hb 13.5 g/dL', 'Synthetic'],
       },
-      { id: 'r2', cells: ['01/10/2026', 'Cough', '', 'Cold', '', ''] },
+      { id: 'r2', cells: ['01/02/2025', 'Cough', '', 'Cold', '', ''] },
     ],
     emptyMessage: 'No records match these filters.',
     disclaimer: 'Informational only, not medical advice.',
@@ -82,13 +82,13 @@ describe('buildExportHtml', () => {
       expect(html).toContain(`<dt>${fact.label}</dt><dd>${fact.value}</dd>`);
     }
     expect(html).toContain('Exported on 27/11/2026');
-    expect(html).toContain('2 records · 01/10/2026 – 02/11/2026');
+    expect(html).toContain('2 records · 01/02/2025 – 14/03/2025');
   });
 
   it('renders one header cell and one body cell per column', () => {
     const html = buildExportHtml(model());
     expect(html.match(/<th scope="col"/g)).toHaveLength(6);
-    expect(html).toContain('<td>02/11/2026</td>');
+    expect(html).toContain('<td>14/03/2025</td>');
     expect(html).toContain('<td>Hb 13.5 g/dL</td>');
   });
 
@@ -126,7 +126,7 @@ describe('buildExportHtml', () => {
 describe('buildExportHtml with different row counts', () => {
   it('handles one row', () => {
     const html = buildExportHtml(
-      model({ rows: [{ id: 'only', cells: ['02/11/2026', 'A', 'B', 'C', 'D', 'E'] }] }),
+      model({ rows: [{ id: 'only', cells: ['14/03/2025', 'A', 'B', 'C', 'D', 'E'] }] }),
     );
     expect(html.match(/<tr>/g)).toHaveLength(3); // header, footer, one record
     expect(html).not.toContain('No records match these filters.');
@@ -142,10 +142,10 @@ describe('buildExportHtml with different row counts', () => {
   it('renders 1,000 rows across pages, each page with its own table', () => {
     const rows = Array.from({ length: 1000 }, (_, index) => ({
       id: `r${index}`,
-      cells: ['02/11/2026', `Symptom ${index}`, 'Dr Test', 'Condition', 'Hb 13.5 g/dL', 'Note'],
+      cells: ['14/03/2025', `Symptom ${index}`, 'Dr Test', 'Condition', 'Hb 13.5 g/dL', 'Note'],
     }));
     const html = buildExportHtml(model({ rows }));
-    expect(html.match(/<td>02\/11\/2026<\/td>/g)).toHaveLength(1000);
+    expect(html.match(/<td>14\/03\/2025<\/td>/g)).toHaveLength(1000);
     // Six columns is landscape, so 14 rows a page: 72 pages, each with a header row.
     expect(html.match(/<table/g)).toHaveLength(72);
     expect(html.match(/<th scope="col"/g)).toHaveLength(72 * 6);
@@ -154,7 +154,7 @@ describe('buildExportHtml with different row counts', () => {
   it('starts every page after the first with a forced break', () => {
     const rows = Array.from({ length: 30 }, (_, index) => ({
       id: `r${index}`,
-      cells: ['02/11/2026', 'A', 'B', 'C', 'D', 'E'],
+      cells: ['14/03/2025', 'A', 'B', 'C', 'D', 'E'],
     }));
     const html = buildExportHtml(model({ rows }));
     // 30 rows at 14 a page is three pages: the first table has no break class.
@@ -164,7 +164,7 @@ describe('buildExportHtml with different row counts', () => {
   });
 
   it('tolerates a row with fewer cells than columns', () => {
-    const html = buildExportHtml(model({ rows: [{ id: 'short', cells: ['02/11/2026'] }] }));
+    const html = buildExportHtml(model({ rows: [{ id: 'short', cells: ['14/03/2025'] }] }));
     expect(html).toContain(`<td>${EMPTY_CELL}</td>`);
     expect(html.match(/<td>/g)).toHaveLength(6);
   });

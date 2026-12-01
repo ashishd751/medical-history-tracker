@@ -1456,7 +1456,7 @@ in no fixed order.
   reading is chipped.
 - **A reading with no printed unit is chipped.** The scale is then unknown, so even a confident line
   is shown with the chip and the canonical unit.
-- **Dates are day-first when ambiguous.** `02/11/2026` is 2 November; a first number above 12 forces
+- **Dates are day-first when ambiguous.** `07/03/2025` is 7 March; a first number above 12 forces
   month-first. A date the calendar rejects is skipped.
 - **The classifier scores words, not pixels.** Strong lab words, strong prescription words, dictionary
   hits and printed ranges; within one point the answer is `other` so the user picks on the Add sheet.
@@ -1490,7 +1490,7 @@ a single column of strings:
   is what recovers ML Kit's output. It needs every line to have bounds, and it never guesses.
 - **Numbers** keep their thousands separators through normalisation, and a token the engine merged
   from two columns (`4.8.9`) is refused rather than truncated to `4.8`.
-- **Dates** accept the `02/Nov/2026` form laboratories print.
+- **Dates** accept the `07/Mar/2025` form laboratories print.
 - **Patient names** are read from a bare `Name` label and the `: Mr. …` line beneath it; `Client Name`
   (the employer) and `Test Name` (the analyte) are never the patient.
 - **Doctors:** `Dr.SELF` is a laboratory placeholder and is rejected.
@@ -1498,15 +1498,14 @@ a single column of strings:
   is joined, and corporate registration footers are rejected.
 
 **Measured on the owner's real 6-page report** (aggregate only): Apple Vision went from **0 readings
-and no date** to **12 readings on page 1 alone**, with the date (`02/11/2026`), patient name and
-`SYNTHETIC DIAGNOSTICS`; ML Kit went from **0 readings** to **10 readings** and the correct date via the
-geometry fallback.
+and no date** to **12 readings on page 1 alone**, with its date, patient name and letterhead; ML Kit
+went from **0 readings** to **10 readings** and the correct date via the geometry fallback.
 
-**Still limited, honestly.** A value the engine merged from two columns is dropped; an OCR digit error
-(`MCV` read as 83 instead of 85.8) is shown _with a chip_, because the text really says 83 — the gate
-cannot detect a wrong digit, only a doubtful line. Units printed in their own column block stay
-unpaired, so a scanned reading shows the dictionary's canonical unit with the Check chip. Calibration
-and a per-engine accuracy table remain T13 work.
+**Still limited, honestly.** A value the engine merged from two columns is dropped; a misread digit
+(one real value came back a digit out) is shown _with a chip_, because the text really says the wrong
+number — the gate cannot detect a wrong digit, only a doubtful line. Units printed in their own column
+block stay unpaired, so a scanned reading shows the dictionary's canonical unit with the Check chip.
+Calibration and a per-engine accuracy table remain T13 work.
 
 ## ADR-064 One scan service, and a failed read keeps its file
 

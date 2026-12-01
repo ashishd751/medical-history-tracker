@@ -14,7 +14,7 @@ import {
 
 describe('readDate', () => {
   it('prefers day-first for an ambiguous numeric date', () => {
-    expect(readDate('Date : 02/11/2026')).toBe('2026-11-02');
+    expect(readDate('Date : 07/03/2025')).toBe('2025-03-07');
     expect(readDate('05-11-2026')).toBe('2026-11-05');
   });
 
@@ -29,8 +29,8 @@ describe('readDate', () => {
   });
 
   it('reads the day-first named-month form laboratories print', () => {
-    // A real report writes "Collected : 02/Nov/2026 09:20", which used to be skipped.
-    expect(readDate('Collected : 02/Nov/2026 09:20')).toBe('2026-11-02');
+    // Laboratories print "Collected : 14/Mar/2025 09:20"; the collection time used to defeat the read.
+    expect(readDate('Collected : 14/Mar/2025 09:20')).toBe('2025-03-14');
     expect(readDate('02-Nov-2026')).toBe('2026-11-02');
   });
 

@@ -47,7 +47,7 @@ export function androidBlocks(
 export const LAB_REPORT_LINES: readonly string[] = [
   'Synthetic Diagnostics Laboratory',
   'Patient Name : Synthetic Person        Age/Sex : 42/F',
-  'Date : 02/11/2026',
+  'Date : 07/03/2025',
   'Dr. A. Synthetic',
   'Blood Group : O Positive',
   'COMPLETE BLOOD COUNT',
@@ -65,7 +65,7 @@ export const LAB_REPORT_LINES: readonly string[] = [
 /** The same document as an ML Kit paragraph stream. */
 export const LAB_REPORT_PARAGRAPHS: readonly string[] = [
   'Synthetic Diagnostics Laboratory',
-  'Patient Name : Synthetic Person        Age/Sex : 42/F\nDate : 02/11/2026\nDr. A. Synthetic',
+  'Patient Name : Synthetic Person        Age/Sex : 42/F\nDate : 07/03/2025\nDr. A. Synthetic',
   'Blood Group : O Positive',
   'COMPLETE BLOOD COUNT\nHemoglobin 13.5 g/dL 13.0 - 17.0        WBC 7.2 10^3/µL 4.0 - 11.0\nPlatelets 250 10^3/µL 150 - 410         MCV 88 fL 83 - 101',
   'DIABETES SCREEN\nFasting Blood\nSugar 92 mg/dL 70 - 100\nHbA1c 5.4 % 4.0 - 5.6 H',

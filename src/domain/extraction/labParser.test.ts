@@ -23,7 +23,7 @@ describe('parseLabReport on a synthetic printed report (iOS shape)', () => {
 
   it('reads the header fields', () => {
     expect(result.kind).toBe('lab_report');
-    expect(result.date?.value).toBe('2026-11-02');
+    expect(result.date?.value).toBe('2025-03-07');
     expect(result.patientName?.value).toBe('Synthetic Person');
     expect(result.doctorName?.value).toBe('Dr. A. Synthetic');
     expect(result.facility?.value).toBe('Synthetic Diagnostics Laboratory');
@@ -286,7 +286,7 @@ describe('parseLabReport on a table the engine read column by column', () => {
       iosLines([
         'Name',
         ': Mr. Synthetic Person',
-        'Collected : 02/Nov/2026 09:20',
+        'Collected : 14/Mar/2025 09:20',
         'Dr. A. Synthetic',
         'SYNTHETIC',
         'DIAGNOSTICS®',
@@ -295,7 +295,7 @@ describe('parseLabReport on a table the engine read column by column', () => {
       { engine: 'apple-vision' },
     );
     expect(withHeader.patientName?.value).toBe('Synthetic Person');
-    expect(withHeader.date?.value).toBe('2026-11-02');
+    expect(withHeader.date?.value).toBe('2025-03-14');
     expect(withHeader.doctorName?.value).toBe('Dr. A. Synthetic');
     expect(withHeader.facility?.value).toBe('SYNTHETIC DIAGNOSTICS');
   });

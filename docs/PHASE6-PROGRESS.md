@@ -32,7 +32,8 @@ first unticked box is where work resumes.
       — done. The card is active, `/scan` reads with progress and a cancel, the form reviews the
       prefill with chips, a pinned original, the keep-or-discard gate and the blood-group question.
       Android verified end to end; the iOS picker confirmation is owed to Ashu (manual script in the
-      report). See the T11 evidence row and the device table below.
+      report). See the T11 evidence row and the device table below. **Three defects the owner found
+      on the devices were fixed on 1 Dec** — see that section.
 - [ ] **T12** Maestro flows + the manual iOS script
       — **partly done.** `.maestro/scan/upload-and-review.yaml` drives Add → upload → pick → review →
       gate → save on Android. The iOS manual script is written in the T11 report but has not been
@@ -41,15 +42,16 @@ first unticked box is where work resumes.
       — the T11 device table below is a start; the per-engine accuracy table and threshold
       calibration are still outstanding (the real 6-page report produced no readings, see below).
 - [ ] **T14** Documentation: ADRs, PHASES, README, ARCHITECTURE, TESTING, PRIVACY, AGENTS, Maestro
-      — ADR-064/065 and PHASES are done; the README/ARCHITECTURE/TESTING/PRIVACY pass is not.
+      — ADR-064–068 and PHASES are done; the README/ARCHITECTURE/TESTING/PRIVACY pass is not.
 - [ ] **T15** Final gate (`npm run doctor` too) and the report
 
 ## Where this session stopped
 
 T11 is implemented and committed (`f5770da` feature, `039c1ed` + the polish commit for device
-findings). **T12–T15 remain.** The next session should start by re-reading the T11 device table: the
-open iOS picker items need Ashu, and the parser gap on the real Lupin report (0 readings, no date) is
-T13 work, not a UI defect.
+findings), and the three review-screen defects the owner found on the devices are fixed, tested, and
+checked by hand on **both** the emulator and the simulator (the 1 Dec section below). **T12–T15
+remain.** The next session should re-read the T11 device table: both iOS pickers are now scriptable
+with Maestro, and any remaining parser gap on the real Lupin report is T13 work, not a UI defect.
 
 Still deliberately open from earlier sessions: T2/T3 (Phase 4/5 device items), T4 (PDF pagination
 proof), T8 (formulary), T12–T15.
@@ -92,6 +94,67 @@ navigation test. Gate after the fixes: `typecheck` 0, `lint` 0, `deps:check` 277
 **Still open.** A wrong digit the engine read confidently (`MCV` 83 for 85.8) cannot be detected by the
 gate; it arrives with a Check chip. Units printed in their own block stay unpaired (canonical unit +
 chip). Per-engine accuracy table and calibration remain T13.
+
+## T11 follow-up — 1 Dec 2026, three review-screen defects
+
+The owner scanned a real report on the iPhone and the Android emulator and reported three defects in
+the review screen. All three are fixed, each with a test that failed against the previous code.
+ADR-066 (row-carried chips), ADR-067 (dismissal) and ADR-068 (the fact grid) record the decisions.
+
+| #   | Symptom                                                                                  | Cause                                                                                                 | Fix                                                                                                                                                                    |
+| --- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Save with chips left, then tap the scrim or press Android back: **the record was saved** | `AppDialog` wired Paper's `onDismiss` to `onCancel`, and this dialog's cancel button is "Save anyway" | `AppDialog` takes an optional `onDismiss` (default `onCancel`, so every other caller is unchanged); the gate passes the same behaviour as Review — close, save nothing |
+| 2   | Eight readings prefilled, one deleted, Save still said "8 fields are still marked Check" | `pending` was seeded once from index-keyed chips and only ever shrank on confirmation                 | the row carries its `scanKey` (`reading.2`); `pendingKeysRemaining` drops the keys of a row that is gone, and `reviewed_at` is resolved by key, not position           |
+| 3   | The five general facts printed as one narrow column with half the card empty             | five custom full-width label-over-value rows                                                          | the shared `AppFactGrid`: two columns, one at font scale ≥ 1.5, with the Check chip as the tile's accessory                                                            |
+
+**Tests.** 13 new, and each relevant one was run against the previous implementation first:
+`AppDialog` default vs explicit dismissal (new suite); the gate dismissed by the scrim and by the
+Android back handler; four row-deletion cases (the chip goes with its row, a surviving row keeps its
+chip, a moved-up row stays confirmable and is the one stamped, a pre-ADR-066 draft is still gated);
+four domain cases (`rowScanKey`, `rowScanKeyOf`, `pendingKeysRemaining`); and the review card's five
+tiles sharing the row.
+
+Gate: `typecheck` 0, `lint` 0, `deps:check` **278 modules / 694 dependencies, 0 violations**,
+`format:check` clean, `npm test` **89 suites / 768 tests**.
+
+**Device check, Android (`emulator-5554`), 1 Dec.** A synthetic three-reading PDF was pushed to
+`Download` and scanned from the Add sheet; the app was backed up first and restored to Home
+afterwards, `staging/` left empty.
+
+| Defect | What was pressed                                         | Result                                                                                                              |
+| ------ | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| 1      | Save with the gate showing "3 fields…", then a scrim tap | Dialog closed, the form stayed open, **no record written** (8 before, 8 after)                                      |
+| 1      | Same, then Android's back button                         | Same: gate closed, form stayed, no record wrote, and the discard question did not appear                            |
+| 2      | Two chipped readings; `Remove` on the first, then Save   | Gate said **"2 fields are still marked Check"**, and the surviving chip stayed on its own row ("White blood cells") |
+| 3      | Review card, 360 dp, light theme                         | Patient/date, doctor/facility side by side, blood type below; the facility's Check chip sat inside its own tile     |
+
+**Device check, iOS (`iPhone 18 Pro`, iOS 27.2), 1 Dec.** The first attempt at this failed for a
+reason worth writing down: the simulator was still running the JS bundle it had loaded **before** the
+fix. A dev client keeps its last bundle until it is reloaded, and the fix is JavaScript only, so an app
+that was open while the code changed keeps showing the old behaviour — which is what "all three
+defects are still there" was. After `simctl terminate` + relaunch against Metro, the same three checks
+pass:
+
+| Defect | What was pressed                                              | Result                                                                                                |
+| ------ | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| 3      | Review card, 360 dp, light theme                              | Patient/date and doctor/facility side by side, blood type below — the narrow-column layout is gone    |
+| 1      | Save with "4 fields are still marked Check", then a scrim tap | Dialog closed, the form stayed open with every chip intact, **no record written** (9 before, 9 after) |
+| 2      | Three readings, one chipped one removed, then Save            | Gate said **"3 fields are still marked Check"**, and the surviving chip stayed on its own row (MCV)   |
+
+Apple Vision is confident about every value it reads on the synthetic pages, so that scan produced no
+chips at all — the gate was therefore exercised through the path the app uses to restore a scan: a
+record draft whose extraction carries `status: 'check'` for the doctor, the facility and two readings.
+That is the same screen state a kill during review restores, and the state the owner's real report
+produced. Records stayed at 9, `staging/` was left empty, the draft was discarded.
+
+**Two observations from the runs, neither caused by this change.** Relaunching the app swept one
+orphan file (`attachments/<record>/<id>` with no `attachment` row, dated before the session) — that is
+the startup sweeper doing its job (ADR-033). And two synthetic images were added to the simulator's
+photo library to drive the picker; the owner may delete them.
+
+**What is left for these three fixes:** nothing on a device. T12's Maestro flows should still cover the
+gate, the discard dialog and a removed reading; the iOS walk-through is now scriptable (select the
+photo, then Done; select the file, then Open).
 
 ## T11 device results — 30 Nov 2026
 

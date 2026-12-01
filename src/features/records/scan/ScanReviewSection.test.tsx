@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { Dimensions } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AppThemeProvider, strings } from '@/ui';
@@ -83,5 +84,29 @@ describe('ScanReviewSection', () => {
     fireEvent.press(screen.getByTestId('scan-toggle-text'));
     await waitFor(() => expect(screen.getByTestId('scan-text')).toBeOnTheScreen());
     expect(screen.getByText(extraction.text)).toBeOnTheScreen();
+  });
+
+  it('lays the five general facts out as tiles that share the row', async () => {
+    // jest-expo reports fontScale 2, where the grid intentionally collapses to one column; a phone
+    // at default text gets two. Either way each fact is a grid cell taking its share of the width,
+    // which is what stops the old full-width rows from wasting half the card (ADR-068).
+    jest
+      .spyOn(Dimensions, 'get')
+      .mockReturnValue({ width: 360, height: 800, scale: 2, fontScale: 1 });
+    try {
+      await renderSection();
+
+      for (const testID of [
+        'scan-row-patient',
+        'scan-row-date',
+        'scan-row-doctor',
+        'scan-row-facility',
+        'scan-row-blood',
+      ]) {
+        expect(screen.getByTestId(testID)).toHaveStyle({ width: '50%' });
+      }
+    } finally {
+      jest.restoreAllMocks();
+    }
   });
 });

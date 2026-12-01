@@ -1595,6 +1595,7 @@ field at all — `patientName` belongs to the profile and `bloodType` is edited 
   `pendingCheckKeys` produces. Deleting a row shifts the indices; the chips that remain still describe
   real rows, but a chip can attach to a neighbouring row after a deletion. Reordering is not possible
   in this form, so the window is narrow; Phase 8 can key chips by row id if it becomes a nuisance.
+  **Superseded by ADR-066**, which carries the scan key on the row itself.
 - The app keeps one record draft. Opening a scan while an older manual draft is unsaved replaces that
   draft (its staged folder is then swept). That is the pre-existing single-draft behaviour, not a new
   one.
@@ -1609,3 +1610,75 @@ field at all — `patientName` belongs to the profile and `bloodType` is edited 
   just a blank screen (reproduced with both the photo and the document picker). The scan screen now
   returns to the tabs and opens the form a beat later, which is the same route the "Fill in manually"
   button takes and is stable. Android does not care either way, but both platforms use the one path.
+
+---
+
+## ADR-066 A Check chip travels on its row, not on its index
+
+**Context.** `pendingCheckKeys` mints keys from the extraction's row indices (`reading.2`,
+`medication.0.name`), and the review screen used them as positions. Deleting a scanned row therefore
+left a chip pointing at its neighbour and the save gate counting a field that was no longer on screen
+(the owner scanned eight readings, removed one, and Save still said "8 fields are still marked
+Check"). ADR-065 recorded this as a known limitation.
+
+**Options.** (a) an `onRowRemoved(index)` callback that drops the removed key and shifts every key
+above it down — small, but every future reorder or insert has to remember the rule; (b) key chips by
+`useFieldArray`'s `field.id` — regenerated on mount, so a draft restored after a kill loses the
+mapping; (c) carry the scan key on the row itself.
+
+**Decision.** (c). `scanKey?: string` on the medication and reading row schema, minted by
+`rowScanKey(kind, index)` in the domain beside `pendingCheckKeys` (so the key the extraction produces
+and the key the row carries cannot drift), stamped by `prefillFromExtraction`, and persisted in the
+record draft with the rest of the values. `pendingKeysRemaining(initial, confirmed, liveRows)` drops
+the keys of a row that is no longer in the form; chip lookups go through the row's key; and
+`reviewed_at` is resolved by key rather than position, so a confirmation cannot be stamped onto the
+row that moved up into its place. A draft written before this change is given keys by position in
+`parseDraft` — the old behaviour exactly, because the old draft does not record which row was which,
+but at least the gate does not silently empty.
+
+**Consequences.** Deleting a row takes its chip and its keys with it, and the gate count matches what
+is on screen. Chips stay on the rows they describe when a neighbour is removed. A row added by hand
+carries no key and is never chipped. Keys are still minted from extraction indices, so two rows can
+never share one — but a restored pre-ADR-066 draft keeps the old, slightly wrong attribution until it
+is saved or discarded.
+
+---
+
+## ADR-067 A dismissed dialog means nothing happened
+
+**Context.** `AppDialog` wired Paper's `onDismiss` to `onCancel`. The scan save gate uses "Save
+anyway" as its cancel button, so tapping the scrim or pressing Android's back button saved the record
+without the user ever choosing it (owner-reported, both platforms).
+
+**Options.** (a) swap the gate's callbacks so the safe action is `onCancel` — fixes this dialog, moves
+the trap to the next caller, and reverses the button semantics; (b) make a dismissal explicit.
+
+**Decision.** (b). `AppDialog` gains an optional `onDismiss?: () => void` that defaults to `onCancel`,
+so the discard, blood-group and delete confirmations keep today's behaviour (walking away from
+"Delete this?" _is_ answering no). The save gate passes `() => answerGate(false)`, which is exactly
+what Review does: close the dialog, save nothing. Paper routes the backdrop press, the Android back
+button and the accessibility escape through that one `onDismiss`, so one parameter covers all three.
+
+**Consequences.** A dialog whose cancel button _acts_ rather than declines must now pass `onDismiss`
+explicitly; the shared default keeps every other caller honest. Covered by an `AppDialog` test (the
+default) and two screen tests (scrim tap and hardware back both save nothing).
+
+---
+
+## ADR-068 The review card's general facts use the shared fact grid
+
+**Context.** The five facts a scan can read but a record field cannot hold (`patientName`, date,
+doctor, facility, blood type) were five custom full-width rows of label-over-value. On a phone they
+read as a single narrow column and left the right half of the card empty (owner's screenshot).
+
+**Options.** (a) hand-rolled two-column rows in `ScanReviewSection`; (b) `AppFactGrid`, the tile grid
+Profile, Home, Backup and the restore wizard already use.
+
+**Decision.** (b), with the amber Check chip passed as the tile's `accessory`. It shares the row
+between tiles, collapses to one column at an OS font scale of 1.5 or more so a date never wraps
+mid-string, and keeps one visual language across the app instead of a second copy of the same styles.
+The `scan-row-*` test IDs stay, so the existing screen tests keep asserting the same rows.
+
+**Consequences.** Values render in the grid's `subtitle` style, so a value the gate rejected is no
+longer muted by colour — the words "Could not read this" carry it, as they already did on Profile.
+Layout was re-checked at 360 dp and at font scale 1.3 in both themes.

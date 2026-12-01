@@ -13,6 +13,7 @@ import {
   isRelativeStoredPath,
   kgToLb,
   lbToKg,
+  rowScanKey,
   type UnitSystem,
 } from '@/domain';
 import { todayIso } from '@/lib/dates';
@@ -62,20 +63,24 @@ function num(value: string, unitSystem: UnitSystem, kind: 'height' | 'weight'): 
 /** Builds the repository input, dropping rows the user left blank. */
 export interface RecordProvenance {
   /**
-   * `reviewed_at` for a scanned row: the moment a human confirmed or edited it, or `null` when
-   * they did not. Absent entirely for a form nobody scanned — the repository then stamps "now",
-   * which is what a manually typed row means (ADR-065).
+   * `reviewed_at` for a scanned row, keyed by the row's own `scanKey` (`reading.0`,
+   * `medication.1`) rather than its position: deleting a row must not move provenance onto its
+   * neighbour (ADR-066).
+   *
+   * Absent entirely for a form nobody scanned — the repository then stamps "now", which is what a
+   * manually typed row means (ADR-065).
    */
-  readonly reviewedAtFor?: (kind: 'medication' | 'reading', index: number) => number | null;
+  readonly reviewedAtFor?: (scanKey: string) => number | null;
 }
 
 function reviewedAt(
   provenance: RecordProvenance | undefined,
-  kind: 'medication' | 'reading',
-  index: number,
+  scanKey: string | undefined,
 ): number | null | undefined {
   if (!provenance?.reviewedAtFor) return undefined;
-  return provenance.reviewedAtFor(kind, index);
+  // A scanned row that lost its key cannot prove it was reviewed, so it stays unreviewed.
+  if (!scanKey) return null;
+  return provenance.reviewedAtFor(scanKey);
 }
 
 export function toRecordInput(
@@ -104,9 +109,9 @@ export function toRecordInput(
     comments: values.comments.trim(),
     followUpOn: values.followUpOn.trim() || null,
     medications: values.medications
-      .map((medication, index) => ({ medication, index }))
+      .map((medication) => ({ medication }))
       .filter(({ medication }) => medication.name.trim().length > 0)
-      .map(({ medication, index }) => ({
+      .map(({ medication }) => ({
         name: medication.name,
         dose: medication.dose,
         frequency: medication.frequency,
@@ -115,13 +120,13 @@ export function toRecordInput(
         ...(medication.source ? { source: medication.source } : {}),
         // Only a scanned row can be "unreviewed"; a typed row is its own review.
         ...(provenance && medication.source === 'ocr'
-          ? { reviewedAt: reviewedAt(provenance, 'medication', index) }
+          ? { reviewedAt: reviewedAt(provenance, medication.scanKey) }
           : {}),
       })),
     readings: values.readings
-      .map((reading, index) => ({ reading, index }))
+      .map((reading) => ({ reading }))
       .filter(({ reading }) => reading.name.trim().length > 0 && reading.value.trim().length > 0)
-      .map(({ reading, index }) => ({
+      .map(({ reading }) => ({
         name: reading.name,
         value: reading.value,
         unit: reading.unit,
@@ -130,7 +135,7 @@ export function toRecordInput(
         flag: reading.flag,
         ...(reading.source ? { source: reading.source } : {}),
         ...(provenance && reading.source === 'ocr'
-          ? { reviewedAt: reviewedAt(provenance, 'reading', index) }
+          ? { reviewedAt: reviewedAt(provenance, reading.scanKey) }
           : {}),
       })),
     vitals,
@@ -223,6 +228,28 @@ function parseScan(value: unknown, attachments: readonly StagedAttachment[]): Dr
   return { extraction: extraction.data, previewRelPath, stagedId };
 }
 
+/**
+ * Gives a draft written before ADR-066 the scan key its position used to imply.
+ *
+ * Until that change, chips were keyed by index and the row carried no key at all. Restoring such a
+ * draft with no keys would silently empty the save gate, so each scanned row is given the key its
+ * index had — exactly what the previous build assumed, no better and no worse. The information
+ * needed to do better (which row was which) is not in the old draft.
+ */
+function withScanKeys(values: RecordFormValues): RecordFormValues {
+  const medications = Array.isArray(values.medications) ? values.medications : [];
+  const readings = Array.isArray(values.readings) ? values.readings : [];
+  return {
+    ...values,
+    medications: medications.map((row, index) =>
+      row.scanKey === undefined ? { ...row, scanKey: rowScanKey('medication', index) } : row,
+    ),
+    readings: readings.map((row, index) =>
+      row.scanKey === undefined ? { ...row, scanKey: rowScanKey('reading', index) } : row,
+    ),
+  };
+}
+
 /** Parses a stored draft defensively: a corrupt draft is ignored, never fatal. */
 export function parseDraft(raw: string | null): DraftPayload | null {
   if (!raw) return null;
@@ -236,12 +263,14 @@ export function parseDraft(raw: string | null): DraftPayload | null {
     const attachments = parseStagedAttachments(candidate.attachments).filter(
       (attachment) => draftId !== null && attachment.draftId === draftId,
     );
+    const scan = candidate.scan === undefined ? null : parseScan(candidate.scan, attachments);
+    const values = { ...EMPTY_RECORD_FORM, ...candidate.values };
     return {
       recordId: typeof candidate.recordId === 'string' ? candidate.recordId : null,
       draftId,
-      values: { ...EMPTY_RECORD_FORM, ...candidate.values },
+      values: scan ? withScanKeys(values) : values,
       attachments,
-      scan: candidate.scan === undefined ? null : parseScan(candidate.scan, attachments),
+      scan,
       writtenAt: typeof candidate.writtenAt === 'number' ? candidate.writtenAt : null,
     };
   } catch {

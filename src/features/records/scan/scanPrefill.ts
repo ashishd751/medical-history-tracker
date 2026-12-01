@@ -8,9 +8,11 @@
  * - a field the gate rejected is `null` in the extraction and therefore **absent** here — there is
  *   no empty string pretending to be a scanned value;
  * - a row that came from the paper carries `source: 'ocr'` on the row itself, which is what the
- *   save path uses to stamp provenance without guessing at indices (ADR-065).
+ *   save path uses to stamp provenance without guessing at indices (ADR-065);
+ * - the same row carries its `scanKey` (`reading.0`), so its Check chip stays with it when a
+ *   neighbouring row is deleted (ADR-066).
  */
-import type { ExtractionKind, ExtractionResult, RecordKind } from '@/domain';
+import { type ExtractionKind, type ExtractionResult, type RecordKind, rowScanKey } from '@/domain';
 import { todayIso } from '@/lib/dates';
 import { recordKindLabel } from '@/ui';
 
@@ -49,14 +51,17 @@ export function prefillFromExtraction(extraction: ExtractionResult): RecordFormV
     title: recordKindLabel(kind),
     doctorName: extraction.doctorName?.value ?? '',
     facility: extraction.facility?.value ?? '',
-    medications: extraction.medications.map((medication) => ({
+    medications: extraction.medications.map((medication, index) => ({
       name: medication.name.value,
       dose: medication.dose ?? medication.strength ?? '',
       frequency: medication.frequency?.value ?? '',
       duration: durationText(medication.durationDays),
       source: 'ocr',
+      // The row keeps the key its chips are filed under, so deleting a neighbour cannot move them
+      // onto the wrong row (ADR-066).
+      scanKey: rowScanKey('medication', index),
     })),
-    readings: extraction.readings.map((reading) => ({
+    readings: extraction.readings.map((reading, index) => ({
       name: reading.name,
       value: String(reading.value),
       unit: reading.unit,
@@ -64,6 +69,7 @@ export function prefillFromExtraction(extraction: ExtractionResult): RecordFormV
       refHigh: text(reading.referenceHigh),
       flag: reading.flag,
       source: 'ocr',
+      scanKey: rowScanKey('reading', index),
     })),
   };
 }

@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { BackHandler } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { AppRepositories, PersonRow } from '@/data';
@@ -10,6 +11,8 @@ import { RecordFormScreen } from './RecordFormScreen';
 import {
   SYNTHETIC_DRAFT_ID,
   SYNTHETIC_STAGED_ID,
+  syntheticExtraction,
+  syntheticReadings,
   syntheticScanDraft,
 } from './scan/testing/scanFixtures';
 
@@ -232,6 +235,51 @@ describe('RecordFormScreen in scan review', () => {
     expect(mockCreate).not.toHaveBeenCalled();
   });
 
+  it('saves nothing when the gate is dismissed with a tap outside it', async () => {
+    await renderForm();
+
+    await press('save-record');
+    expect(screen.getByText(strings.scan.saveGateTitle)).toBeOnTheScreen();
+
+    // Paper draws the scrim as a pressable and routes it to `onDismiss`. "Save anyway" is the
+    // cancel button of this dialog, so before the fix this press saved the record.
+    await press('scan-save-gate-backdrop');
+
+    await waitFor(() => expect(screen.queryByText(strings.scan.saveGateTitle)).toBeNull());
+    expect(mockCreate).not.toHaveBeenCalled();
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  it('saves nothing when Android back closes the gate', async () => {
+    // Paper's Modal registers its own hardware-back handler and routes the press to `onDismiss`.
+    // The screen registers one at mount, so the dialog's is the last one captured here.
+    const handlers: (() => boolean | null | undefined)[] = [];
+    const spy = jest.spyOn(BackHandler, 'addEventListener').mockImplementation(((
+      _event: string,
+      handler: () => boolean | null | undefined,
+    ) => {
+      handlers.push(handler);
+      return { remove: jest.fn() };
+    }) as unknown as typeof BackHandler.addEventListener);
+
+    try {
+      await renderForm();
+      await press('save-record');
+      expect(screen.getByText(strings.scan.saveGateTitle)).toBeOnTheScreen();
+
+      expect(handlers.length).toBeGreaterThan(1);
+      const dismiss = handlers[handlers.length - 1];
+      await act(async () => {
+        dismiss?.();
+      });
+
+      await waitFor(() => expect(screen.queryByText(strings.scan.saveGateTitle)).toBeNull());
+      expect(mockCreate).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('saves anyway, with provenance, when the user chooses to', async () => {
     await renderForm();
 
@@ -325,5 +373,89 @@ describe('RecordFormScreen in scan review', () => {
 
     expect(screen.queryByText(strings.scan.saveGateTitle)).toBeNull();
     expect(mockCreate).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** Drops the row keys, as a draft written before ADR-066 has them. */
+function withoutScanKeys(raw: string): string {
+  const draft = JSON.parse(raw) as {
+    values: { medications: { scanKey?: string }[]; readings: { scanKey?: string }[] };
+  };
+  for (const row of draft.values.medications) delete row.scanKey;
+  for (const row of draft.values.readings) delete row.scanKey;
+  return JSON.stringify(draft);
+}
+
+describe('RecordFormScreen after deleting a scanned row', () => {
+  it('drops the deleted row’s chip from the gate instead of counting a field nobody can see', async () => {
+    // Only the first reading was uncertain, so deleting it must leave no reading chips at all.
+    mockDraft.value = syntheticScanDraft(
+      syntheticExtraction({ readings: syntheticReadings(0.7, 0.94, 0.94) }),
+    );
+    await renderForm();
+    expect(screen.getByTestId('check-reading-0')).toBeOnTheScreen();
+
+    await press('remove-reading-0');
+
+    // The chip went with the row; it must not land on the row that moved up into its place.
+    expect(screen.queryByTestId('check-reading-0')).toBeNull();
+
+    // Patient name plus the two uncertain medication fields; the reading key is gone.
+    await press('save-record');
+    expect(screen.getByText(strings.scan.saveGateBody(3))).toBeOnTheScreen();
+  });
+
+  it('keeps a surviving row’s chip on that row after a neighbour is deleted', async () => {
+    mockDraft.value = syntheticScanDraft(
+      syntheticExtraction({ readings: syntheticReadings(0.94, 0.7, 0.7) }),
+    );
+    await renderForm();
+    expect(screen.getByTestId('check-reading-1')).toBeOnTheScreen();
+    expect(screen.getByTestId('check-reading-2')).toBeOnTheScreen();
+
+    await press('remove-reading-1');
+
+    // Two chipped readings became one, on the row that is now second; the values moved with it.
+    expect(screen.getByTestId('reading-name-1')).toHaveDisplayValue('Synthetic analyte 3');
+    expect(screen.getByTestId('check-reading-1')).toBeOnTheScreen();
+    expect(screen.queryByTestId('check-reading-2')).toBeNull();
+
+    await press('save-record');
+    // Patient name + two medication fields + the one reading still on screen.
+    expect(screen.getByText(strings.scan.saveGateBody(4))).toBeOnTheScreen();
+  });
+
+  it('keeps a moved-up row confirmable, and stamps only that row', async () => {
+    // The chipped row is second; deleting the first moves it to the top, away from its index.
+    mockDraft.value = syntheticScanDraft(
+      syntheticExtraction({ readings: syntheticReadings(0.94, 0.7) }),
+    );
+    await renderForm();
+    expect(screen.queryByTestId('check-reading-0')).toBeNull();
+    expect(screen.getByTestId('check-reading-1')).toBeOnTheScreen();
+
+    await press('remove-reading-0');
+
+    // The chip travelled with the row, so the user can still confirm it.
+    expect(screen.getByTestId('check-reading-0')).toBeOnTheScreen();
+    await press('check-reading-0');
+    await press('save-record');
+    await pressText(strings.scan.saveAnyway);
+
+    const input = mockCreate.mock.calls[0]?.[1];
+    expect(input).toBeDefined();
+    if (!input) return;
+    expect(input.readings).toHaveLength(1);
+    // Confirming the row the user actually saw is what stamps `reviewed_at`.
+    expect(typeof input.readings[0]?.reviewedAt).toBe('number');
+  });
+
+  it('still gates a restored draft written before rows carried their keys', async () => {
+    mockDraft.value = withoutScanKeys(syntheticScanDraft());
+    await renderForm();
+
+    // Patient name + two medication fields + the uncertain platelets reading.
+    await press('save-record');
+    expect(screen.getByText(strings.scan.saveGateBody(4))).toBeOnTheScreen();
   });
 });

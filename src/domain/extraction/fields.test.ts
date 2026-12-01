@@ -1,7 +1,15 @@
 /**
  * @jest-environment node
  */
-import { capOcrText, fieldFrom, MAX_OCR_TEXT_LENGTH, pendingCheckKeys } from './fields';
+import {
+  capOcrText,
+  fieldFrom,
+  MAX_OCR_TEXT_LENGTH,
+  pendingCheckKeys,
+  pendingKeysRemaining,
+  rowScanKey,
+  rowScanKeyOf,
+} from './fields';
 import {
   DEFAULT_THRESHOLDS,
   ENGINE_THRESHOLDS,
@@ -127,6 +135,44 @@ describe('pendingCheckKeys', () => {
     expect(
       pendingCheckKeys({ ...result, patientName: null, readings: [], medications: [] }),
     ).toEqual([]);
+  });
+
+  it('mints row keys from the same helper the form row carries', () => {
+    expect(rowScanKey('reading', 2)).toBe('reading.2');
+    expect(rowScanKey('medication', 11)).toBe('medication.11');
+    // Both halves of a medication row belong to the one key on the form row.
+    expect(rowScanKeyOf('medication.0.name')).toBe('medication.0');
+    expect(rowScanKeyOf('medication.0.frequency')).toBe('medication.0');
+    expect(rowScanKeyOf('reading.7')).toBe('reading.7');
+    // Header keys belong to no row.
+    expect(rowScanKeyOf('date')).toBeNull();
+    expect(rowScanKeyOf('bloodType')).toBeNull();
+  });
+});
+
+describe('pendingKeysRemaining', () => {
+  const initial = ['patientName', 'medication.0.name', 'medication.0.frequency', 'reading.1'];
+
+  it('drops a key the user confirmed', () => {
+    expect(
+      pendingKeysRemaining(initial, ['reading.1'], new Set(['medication.0', 'reading.1'])),
+    ).toEqual(['patientName', 'medication.0.name', 'medication.0.frequency']);
+  });
+
+  it('drops the keys of a row the user deleted, and keeps the rest', () => {
+    // Reading 1 was removed: its chip must not survive as a field nobody can see.
+    expect(pendingKeysRemaining(initial, [], new Set(['medication.0']))).toEqual([
+      'patientName',
+      'medication.0.name',
+      'medication.0.frequency',
+    ]);
+  });
+
+  it('keeps a header key, which belongs to no row', () => {
+    expect(pendingKeysRemaining(['date', 'doctorName'], [], new Set())).toEqual([
+      'date',
+      'doctorName',
+    ]);
   });
 });
 

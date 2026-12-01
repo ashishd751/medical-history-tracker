@@ -5,6 +5,7 @@
  * banner, the two values the profile owns (`patientName`, `bloodType`), and the recognised text.
  * Rows whose value the gate rejected say so instead of rendering an empty field — blank beats wrong.
  */
+import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -15,6 +16,8 @@ import {
   AppButton,
   AppCard,
   AppChip,
+  type AppFact,
+  AppFactGrid,
   AppSheet,
   AppText,
   AppZoomableImage,
@@ -31,37 +34,6 @@ export interface ScanReviewSectionProps {
   readonly onConfirm: (keys: readonly string[]) => void;
 }
 
-interface ReviewRowProps {
-  readonly label: string;
-  readonly value: string | null;
-  readonly pending: boolean;
-  readonly onConfirm: () => void;
-  readonly testID: string;
-}
-
-function ReviewRow({ label, value, pending, onConfirm, testID }: ReviewRowProps) {
-  return (
-    <View style={styles.row} testID={testID}>
-      <View style={styles.rowText}>
-        <AppText variant="caption" color="muted">
-          {label}
-        </AppText>
-        <AppText variant="body" color={value ? 'default' : 'muted'}>
-          {value ?? strings.scan.couldNotRead}
-        </AppText>
-      </View>
-      {pending ? (
-        <AppChip
-          label={strings.scan.checkChip}
-          tone="check"
-          onPress={onConfirm}
-          testID={`${testID}-check`}
-        />
-      ) : null}
-    </View>
-  );
-}
-
 export function ScanReviewSection({
   extraction,
   previewUri,
@@ -71,6 +43,60 @@ export function ScanReviewSection({
   const [originalOpen, setOriginalOpen] = useState(false);
   const [textOpen, setTextOpen] = useState(false);
   const has = (key: string) => pending.includes(key);
+
+  /** The amber chip for a header fact, or nothing when the engine was sure of it. */
+  const checkChip = (key: string, testID: string): ReactNode =>
+    has(key) ? (
+      <AppChip
+        label={strings.scan.checkChip}
+        tone="check"
+        onPress={() => onConfirm([key])}
+        testID={`${testID}-check`}
+      />
+    ) : null;
+
+  /**
+   * The five general facts, as label-over-value tiles.
+   *
+   * They used to be five full-width rows of label-over-value, which read as one narrow column and
+   * left the right half of the card empty. `AppFactGrid` is the app's existing answer to that (the
+   * Profile page and Home use it): equal shares of the row, two columns on a phone and one at very
+   * large text, with the Check chip as the tile's accessory (ADR-068).
+   */
+  const facts: AppFact[] = [
+    {
+      label: strings.scan.patientLabel,
+      value: extraction.patientName?.value ?? strings.scan.couldNotRead,
+      accessory: checkChip('patientName', 'scan-row-patient'),
+      testID: 'scan-row-patient',
+    },
+    {
+      label: strings.recordForm.date,
+      value: extraction.date ? formatDisplayDate(extraction.date.value) : strings.scan.couldNotRead,
+      accessory: checkChip('date', 'scan-row-date'),
+      testID: 'scan-row-date',
+    },
+    {
+      label: strings.recordForm.doctor,
+      value: extraction.doctorName?.value ?? strings.scan.couldNotRead,
+      accessory: checkChip('doctorName', 'scan-row-doctor'),
+      testID: 'scan-row-doctor',
+    },
+    {
+      label: strings.recordForm.facility,
+      value: extraction.facility?.value ?? strings.scan.couldNotRead,
+      accessory: checkChip('facility', 'scan-row-facility'),
+      testID: 'scan-row-facility',
+    },
+    {
+      label: strings.onboarding.bloodType,
+      value: extraction.bloodType
+        ? bloodTypeLabel(extraction.bloodType.value)
+        : strings.scan.couldNotRead,
+      accessory: checkChip('bloodType', 'scan-row-blood'),
+      testID: 'scan-row-blood',
+    },
+  ];
 
   return (
     <View style={styles.root} testID="scan-review">
@@ -95,41 +121,7 @@ export function ScanReviewSection({
       <AppBanner tone="warning" message={strings.scan.banner} testID="scan-banner" />
 
       <AppCard variant="quiet" testID="scan-read">
-        <ReviewRow
-          label={strings.scan.patientLabel}
-          value={extraction.patientName?.value ?? null}
-          pending={has('patientName')}
-          onConfirm={() => onConfirm(['patientName'])}
-          testID="scan-row-patient"
-        />
-        <ReviewRow
-          label={strings.recordForm.date}
-          value={extraction.date ? formatDisplayDate(extraction.date.value) : null}
-          pending={has('date')}
-          onConfirm={() => onConfirm(['date'])}
-          testID="scan-row-date"
-        />
-        <ReviewRow
-          label={strings.recordForm.doctor}
-          value={extraction.doctorName?.value ?? null}
-          pending={has('doctorName')}
-          onConfirm={() => onConfirm(['doctorName'])}
-          testID="scan-row-doctor"
-        />
-        <ReviewRow
-          label={strings.recordForm.facility}
-          value={extraction.facility?.value ?? null}
-          pending={has('facility')}
-          onConfirm={() => onConfirm(['facility'])}
-          testID="scan-row-facility"
-        />
-        <ReviewRow
-          label={strings.onboarding.bloodType}
-          value={extraction.bloodType ? bloodTypeLabel(extraction.bloodType.value) : null}
-          pending={has('bloodType')}
-          onConfirm={() => onConfirm(['bloodType'])}
-          testID="scan-row-blood"
-        />
+        <AppFactGrid facts={facts} columns={2} />
       </AppCard>
 
       <AppButton
@@ -165,6 +157,4 @@ const styles = StyleSheet.create({
   // A fixed height gives the pinch-zoom canvas something to fill; the sheet gives it much more.
   preview: { height: 200, backgroundColor: '#FFFFFF', borderRadius: 8, overflow: 'hidden' },
   original: { height: 420, backgroundColor: '#FFFFFF', borderRadius: 8, overflow: 'hidden' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  rowText: { flex: 1 },
 });

@@ -66,6 +66,27 @@ export function syntheticExtraction(overrides: Partial<ExtractionResult> = {}): 
 export const SYNTHETIC_DRAFT_ID = 'd1';
 export const SYNTHETIC_STAGED_ID = 'a1';
 
+/**
+ * One invented reading per confidence value, chipped or not by that number.
+ *
+ * The gate's worst case is several uncertain rows, and its arithmetic is what a row deletion used
+ * to break, so the tests need to choose exactly which rows are chipped (ADR-066).
+ */
+export function syntheticReadings(...confidences: number[]): ExtractionResult['readings'] {
+  return confidences.map((confidence, index) => ({
+    analyteId: `synthetic-analyte-${index + 1}`,
+    name: `Synthetic analyte ${index + 1}`,
+    value: 10 + index,
+    unit: 'g/dL',
+    referenceLow: 5,
+    referenceHigh: 20,
+    flag: 'normal',
+    confidence,
+    status: confidence >= 0.85 ? 'confident' : 'check',
+    raw: `Synthetic analyte ${index + 1} ${10 + index} g/dL 5 - 20`,
+  }));
+}
+
 /** A record draft as `/scan` writes it, ready for `parseDraft`. */
 export function syntheticScanDraft(extraction: ExtractionResult = syntheticExtraction()): string {
   const draftId = SYNTHETIC_DRAFT_ID;

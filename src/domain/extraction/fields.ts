@@ -21,10 +21,37 @@ export function fieldFrom<T>(
 }
 
 /**
+ * The key a scanned row carries on the form: `reading.0`, `medication.1` (ADR-066).
+ *
+ * It is minted here, next to `pendingCheckKeys`, so the key the *extraction* produces and the key
+ * the *form row* carries cannot drift apart.
+ */
+export function rowScanKey(kind: 'medication' | 'reading', index: number): string {
+  return `${kind}.${index}`;
+}
+
+/** `reading.0` or `medication.1` from any key that belongs to that row. */
+const ROW_CHECK_KEY = /^(reading|medication)\.(\d+)(?:\.|$)/;
+
+/**
+ * The row a check key belongs to, or `null` for a header field.
+ *
+ * Keys are minted from the extraction's row index, which is **not** an identity: the user can
+ * delete a scanned row. The form therefore carries `rowScanKey(kind, index)` on the row itself and
+ * asks this function which row a pending key is about.
+ */
+export function rowScanKeyOf(checkKey: string): string | null {
+  const match = ROW_CHECK_KEY.exec(checkKey);
+  if (!match) return null;
+  const [, kind, index] = match;
+  return kind === undefined || index === undefined ? null : `${kind}.${index}`;
+}
+
+/**
  * Stable keys for every field still marked Check, in form order.
  *
- * The review screen clears a key when the user edits or confirms it, and the save gate asks this
- * function for the remainder; a key that is not here cannot block a save.
+ * The review screen clears a key when the user edits or confirms it, and the save gate asks
+ * `pendingKeysRemaining` for the remainder; a key that is not here cannot block a save.
  */
 export function pendingCheckKeys(result: ExtractionResult): string[] {
   const keys: string[] = [];
@@ -39,15 +66,34 @@ export function pendingCheckKeys(result: ExtractionResult): string[] {
   add('bloodType', result.bloodType);
 
   result.medications.forEach((medication, index) => {
-    add(`medication.${index}.name`, medication.name);
-    add(`medication.${index}.frequency`, medication.frequency);
+    add(`${rowScanKey('medication', index)}.name`, medication.name);
+    add(`${rowScanKey('medication', index)}.frequency`, medication.frequency);
   });
 
   result.readings.forEach((reading, index) => {
-    if (reading.status === 'check') keys.push(`reading.${index}`);
+    if (reading.status === 'check') keys.push(rowScanKey('reading', index));
   });
 
   return keys;
+}
+
+/**
+ * The keys that still need a human: not confirmed, and belonging to a row that is still on screen.
+ *
+ * A deleted row takes its keys with it. Without this, the gate counts a field whose chip the user
+ * has already removed — the behaviour that made seven readings still report eight (ADR-066).
+ * Header keys (`date`, `patientName`, …) belong to no row and always survive.
+ */
+export function pendingKeysRemaining(
+  initial: readonly string[],
+  confirmed: readonly string[],
+  liveRows: ReadonlySet<string>,
+): string[] {
+  return initial.filter((key) => {
+    if (confirmed.includes(key)) return false;
+    const row = rowScanKeyOf(key);
+    return row === null || liveRows.has(row);
+  });
 }
 
 /**

@@ -12,8 +12,10 @@ import {
   FACILITY_KINDS,
   MAX_ATTACHMENTS_PER_RECORD,
   pendingCheckKeys,
+  pendingKeysRemaining,
   type RecordKind,
   requiresBloodTypeConfirmation,
+  rowScanKeyOf,
 } from '@/domain';
 import { todayIso } from '@/lib/dates';
 import { uuidv7 } from '@/lib/ids';
@@ -173,7 +175,7 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
   const scan = bootstrap.scan;
   const initialPending = useMemo(() => (scan ? pendingCheckKeys(scan.extraction) : []), [scan]);
   /** Keys the user tapped Check on, or edited. Cleared chips never come back. */
-  const [pending, setPending] = useState<readonly string[]>(initialPending);
+  const [confirmed, setConfirmed] = useState<readonly string[]>([]);
   const [gateOpen, setGateOpen] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
   const [bloodPending, setBloodPending] = useState<BloodType | null>(null);
@@ -239,8 +241,29 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
       : null;
 
   const confirmKeys = (keys: readonly string[]) => {
-    setPending((current) => current.filter((key) => !keys.includes(key)));
+    setConfirmed((current) => [...current, ...keys.filter((key) => !current.includes(key))]);
   };
+
+  /**
+   * A Check chip belongs to its row, not to a position (ADR-066).
+   *
+   * `pendingCheckKeys` mints keys from the extraction's row indices (`reading.2`), and the prefill
+   * stamps that same key on the form row, so deleting a row takes its chips with it instead of
+   * handing them to a neighbour — and the gate stops counting a field nobody can see.
+   */
+  const keysForRow = (scanKey: string | undefined): readonly string[] =>
+    scanKey === undefined ? [] : initialPending.filter((key) => rowScanKeyOf(key) === scanKey);
+
+  // A restored draft can be missing a row array; treating that as "no rows" beats crashing.
+  const medications = Array.isArray(values.medications) ? values.medications : [];
+  const readings = Array.isArray(values.readings) ? values.readings : [];
+
+  const liveScanKeys = new Set<string>();
+  for (const row of medications) if (row.scanKey) liveScanKeys.add(row.scanKey);
+  for (const row of readings) if (row.scanKey) liveScanKeys.add(row.scanKey);
+
+  /** Keys that still need a human: not confirmed, and not belonging to a deleted row. */
+  const pending = pendingKeysRemaining(initialPending, confirmed, liveScanKeys);
 
   const basicsChecks: Partial<Record<BasicsCheckKey, boolean>> = {
     date: pending.includes('date'),
@@ -248,31 +271,19 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
     facility: pending.includes('facility'),
   };
 
-  const medicationKeys = (index: number) =>
-    [`medication.${index}.name`, `medication.${index}.frequency`].filter((key) =>
-      pending.includes(key),
-    );
+  const medicationKeysAt = (index: number) => keysForRow(medications[index]?.scanKey);
 
-  const medicationCheck = (index: number) => medicationKeys(index).length > 0;
+  const medicationCheck = (index: number) =>
+    medicationKeysAt(index).some((key) => pending.includes(key));
 
   /** A chip clears the whole row: one tap means "I read this row and it is right". */
-  const confirmMedication = (index: number) => confirmKeys(medicationKeys(index));
+  const confirmMedication = (index: number) => confirmKeys(medicationKeysAt(index));
 
-  const readingCheck = (index: number) => pending.includes(`reading.${index}`);
+  const readingKeysAt = (index: number) => keysForRow(readings[index]?.scanKey);
 
-  /**
-   * Whether a scanned row was confirmed or edited.
-   *
-   * Only a row that started with a chip can be "reviewed": a confident value nobody looked at is
-   * not a review, so it keeps `reviewed_at` null and stays honest (ADR-065).
-   */
-  const rowReviewed = (kind: 'medication' | 'reading', index: number): boolean => {
-    const keys =
-      kind === 'medication'
-        ? [`medication.${index}.name`, `medication.${index}.frequency`]
-        : [`reading.${index}`];
-    return keys.some((key) => initialPending.includes(key) && !pending.includes(key));
-  };
+  const readingCheck = (index: number) => readingKeysAt(index).some((key) => pending.includes(key));
+
+  const confirmReading = (index: number) => confirmKeys(readingKeysAt(index));
 
   const itemsFor = (roles: readonly StagedAttachment['role'][]): AttachmentGridItem[] => {
     const fromStaged = staged
@@ -428,8 +439,13 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
       }
 
       // 2. One transaction for the record, its children and its attachments.
+      //    A scanned row counts as reviewed when it started with a chip and that chip is gone,
+      //    wherever the row now sits in the list (ADR-066).
       const provenance: RecordProvenance | undefined = scan
-        ? { reviewedAtFor: (kind, index) => (rowReviewed(kind, index) ? Date.now() : null) }
+        ? {
+            reviewedAtFor: (scanKey) =>
+              keysForRow(scanKey).some((key) => confirmed.includes(key)) ? Date.now() : null,
+          }
         : undefined;
       const input = {
         ...toRecordInput(formValues, unitSystem, provenance),
@@ -597,8 +613,8 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
         <ReadingsRepeater
           control={control}
           checks={scan ? readingCheck : undefined}
-          onConfirmCheck={(index) => confirmKeys([`reading.${index}`])}
-          onRowEdited={(index) => confirmKeys([`reading.${index}`])}
+          onConfirmCheck={confirmReading}
+          onRowEdited={confirmReading}
         />
         <VitalsFields control={control} unitSystem={unitSystem} />
 
@@ -702,6 +718,9 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
         cancelLabel={strings.scan.saveAnyway}
         onConfirm={() => answerGate(false)}
         onCancel={() => answerGate(true)}
+        // The cancel button here *saves*, so a scrim tap or Android's back button must not reach it:
+        // a dismissal means nothing happened, which is exactly what Review does (ADR-067).
+        onDismiss={() => answerGate(false)}
         testID="scan-save-gate"
       />
 

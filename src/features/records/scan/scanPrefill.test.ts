@@ -21,6 +21,7 @@ describe('prefillFromExtraction', () => {
         refHigh: '17',
         flag: 'normal',
         source: 'ocr',
+        scanKey: 'reading.0',
       },
       {
         name: 'Platelets',
@@ -30,6 +31,7 @@ describe('prefillFromExtraction', () => {
         refHigh: '410',
         flag: 'normal',
         source: 'ocr',
+        scanKey: 'reading.1',
       },
     ]);
     expect(values.medications[0]).toMatchObject({
@@ -38,6 +40,8 @@ describe('prefillFromExtraction', () => {
       frequency: 'twice a day',
       duration: '30 days',
       source: 'ocr',
+      // The row carries the key its chips are filed under, so a deletion cannot move them (ADR-066).
+      scanKey: 'medication.0',
     });
   });
 

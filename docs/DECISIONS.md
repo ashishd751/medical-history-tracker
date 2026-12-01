@@ -1930,4 +1930,55 @@ fitted to it and will need review as samples grow. Field-level accuracy (drug na
 still **unmeasured** — there is no answer sheet — and the prescription fallback has only **one** real
 prescription to test against.
 
+---
+
+## ADR-073 Prescription text is the Rx section, weight ignores birth weight, and medication lives on Profile
+
+**Context.** The owner's first hands-on session with the Phase 7 build found five defects. Four were mine
+from the previous commit, one was an old design choice that only became visible once a scan created
+medications.
+
+**1. The record's "Prescription text" carried the whole page.** ADR-072's fix copied `extraction.text`
+into the field, so a scanned prescription arrived with the clinic's name, street address, phone numbers,
+the doctor's registration number and a pharmaceutical footer's legal notice. The field is the
+_prescription_, so it is now the **Rx section only**: `extractPrescriptionSection` (new, in
+`src/domain/extraction/prescriptionText.ts`) starts after the `Rx`/`℞`/`Medicine/Dosage` marker and stops
+at the advice that follows (`Dietary Advice`, `Instructions`, `Next Appointment`, …), skipping the table's
+own headings. A page with **no** marker yields an **empty** field — the medication list and the pinned
+original carry the record, and blank beats a wall of letterhead. The extraction keeps the full text
+(`text`) for the review card and gains `rxText` (optional in the Zod schema, so an older draft still
+parses).
+
+**2. The form took the birth weight.** A paediatric visit prints `Vitals: Birth-Weight: 2.89 Kg, Weight:
+6.75 Kg`, and `\bweight\b` matches inside `Birth-Weight` — a hyphen is a word boundary. The weight pattern
+now captures an optional `birth` prefix and `findWeight` skips any match that carries it, then keeps
+looking on the same line. Height also accepts `Cms`, which is how that page prints it.
+
+**3. "Encountered two children with the same key".** One record can change the same field three times
+(three new current medications), and `AppChangeList` keyed its rows on `testID` alone — three identical
+keys, on save _and_ on the delete that also moves the profile. The key is now `` `${testID ?? 'row'}-${index}` ``.
+Two smaller key bugs of the same kind are fixed: symptom chips (keyed by text) and the Profile's medication
+chips (keyed by **id**, because a dose change produces two rows with one name).
+
+**4. Current medication moved from Home to Profile.** It was on Home since Phase 3. The owner's question
+was the right one: Home is a read-only summary, and a medication list is something a user _acts_ on. The
+section, its "View all" sheet and its chip cap now live on **Profile**, above Measurement history, using
+the same `profile.snapshot` query both screens already shared (ADR-038), so they still cannot disagree.
+Home keeps the snapshot card, the backup reminder and Recent records.
+
+**5. A medication can be stopped without deleting its record.** Each chip on Profile opens a confirmation
+dialog; confirming calls `medications.setStatus(…, 'stopped')` and `update(…, { endOn: today })`. The row
+becomes history through the existing `listCurrent` rule (ADR-043) and **the record it came from is not
+touched** — deleting a whole visit to end a course was gross, and the owner was right to call it that.
+Nothing is deleted, so the audit trail stays intact and Undo is not needed.
+
+**Consequences.** A scan that creates medications still produces one "Current medication" change row per
+drug in the profile sheet, which is now safely keyed. Stopping a medication deliberately does **not** show
+the "Profile updated" sheet: that sheet exists to explain changes a _record_ made (ADR-039), and a
+deliberate stop needs no undo — re-adding is one tap. Measured/targeted by 13 new tests (3 for the Rx
+section, 1 for the birth weight, 9 across Home and Profile including the stop dialog's confirm and cancel).
+
+**Not done, and honest about it.** Stopping a medication has no undo button; the row is recoverable by
+editing the record. A "Resume" action and a medication history on Profile are Phase 8 work.
+
 Layout was re-checked at 360 dp and at font scale 1.3 in both themes.

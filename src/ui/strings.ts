@@ -324,6 +324,12 @@ export const strings = {
     imageLabel: 'Image',
   },
   profile: {
+    currentMedicationsHint: 'Tap a medication to stop it. Stopping keeps the record it came from.',
+    stopMedicationTitle: 'Stop this medication?',
+    stopMedicationBody: (name: string) =>
+      `${name} will be marked stopped from today and leaves the profile. The record it came from is not changed.`,
+    stopMedicationAction: 'Stop medication',
+    stopMedicationHint: 'Stopped',
     title: 'Profile',
     editProfile: 'Edit profile',
     saved: 'Profile updated.',

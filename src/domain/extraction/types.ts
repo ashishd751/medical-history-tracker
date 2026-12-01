@@ -111,6 +111,8 @@ export interface ExtractionResult {
   readonly vitals: ExtractedVitals | null;
   readonly readings: readonly ExtractedReading[];
   readonly medications: readonly ExtractedMedication[];
+  /** The prescription section only (from the Rx marker to the advice), for the record field (ADR-073). */
+  readonly rxText?: string | null;
   /** The raw recognised text, capped by `capOcrText`. Shown in the collapsible section. */
   readonly text: string;
 }

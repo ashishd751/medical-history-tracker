@@ -145,8 +145,8 @@ export function RecordDetailScreen({ recordId }: { recordId: string }) {
             {strings.recordDetail.symptoms}
           </AppText>
           <View style={styles.chips}>
-            {record.symptoms.map((symptom) => (
-              <AppChip key={symptom} label={symptom} />
+            {record.symptoms.map((symptom, index) => (
+              <AppChip key={symptom + '-' + index} label={symptom} />
             ))}
           </View>
         </AppCard>

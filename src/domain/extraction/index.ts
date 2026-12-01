@@ -6,6 +6,7 @@ export * from './frequency';
 export * from './handwriting';
 export * from './labParser';
 export * from './prescriptionParser';
+export * from './prescriptionText';
 export * from './result';
 export * from './rows';
 export * from './thresholds';

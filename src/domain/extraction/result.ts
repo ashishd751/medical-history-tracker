@@ -77,6 +77,7 @@ export const extractionResultSchema = z.object({
       raw: z.string(),
     }),
   ),
+  rxText: z.string().nullable().optional(),
   text: z.string(),
 });
 

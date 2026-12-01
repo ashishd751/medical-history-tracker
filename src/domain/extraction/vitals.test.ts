@@ -39,6 +39,17 @@ describe('parseVitals', () => {
     expect(parseVitals([line('Heart rate 64')], 'apple-vision')?.pulse?.value).toBe(64);
   });
 
+  it('takes the current weight, not the birth weight beside it', () => {
+    // A paediatric visit prints both, and `\bweight\b` matches inside `Birth-Weight` (the hyphen is a
+    // word boundary) — which is how the birth weight reached the form (owner's scan, 1 Dec).
+    const vitals = parseVitals(
+      [line('Vitals: Birth-Weight: 2.89 Kg, Weight: 6.75 Kg, Height: 65 Cms, HC: 40 Cms,')],
+      'apple-vision',
+    );
+    expect(vitals?.weightKg?.value).toBe(6.75);
+    expect(vitals?.heightCm?.value).toBe(65);
+  });
+
   it('refuses an implausible value instead of reporting it', () => {
     expect(parseVitals([line('BP 480/20')], 'apple-vision')).toBeNull();
     expect(parseVitals([line('Wt 900 kg')], 'apple-vision')).toBeNull();

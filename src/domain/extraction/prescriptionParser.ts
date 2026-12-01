@@ -17,6 +17,7 @@ import {
 } from './documentFields';
 import { capOcrText, fieldFrom } from './fields';
 import { normalizeFrequency, readDurationDays } from './frequency';
+import { extractPrescriptionSection } from './prescriptionText';
 import { gateConfidence } from './thresholds';
 import type {
   ExtractedField,
@@ -339,6 +340,7 @@ export function parsePrescription(
     vitals: parseVitals(lines, engine),
     readings: [],
     medications,
+    rxText: extractPrescriptionSection(lines),
     text: capOcrText(lines.map((line) => line.text).join('\n')),
   };
 }

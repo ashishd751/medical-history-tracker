@@ -28,9 +28,34 @@ const BP_LABEL = /\b(?:bp|blood\s*pressure)\b/i;
 const BP_VALUES = /(\d{2,3})\s*\/\s*(\d{2,3})/;
 /** An unlabelled `130/80` is only a blood pressure when the document says mmHg. */
 const BP_BARE = /(\d{2,3})\s*\/\s*(\d{2,3})\s*(?:mm\s*hg)\b/i;
-const WEIGHT = /\b(?:wt|weight)\b\.?\s*[:=]?\s*(\d{1,3}(?:\.\d+)?)\s*(kg|kgs|lb|lbs)\b/i;
+/**
+ * A weight, but **not** the birth weight.
+ *
+ * `Vitals: Birth-Weight: 2.89 Kg, Weight: 6.75 Kg` is what a paediatric visit prints, and `\bweight\b`
+ * matches inside `Birth-Weight` (a hyphen is a word boundary). The owner's scan filled the form with the
+ * birth weight while the current weight sat on the same line. The optional prefix is captured so the
+ * whole match — number and unit — can be skipped, not just its label.
+ */
+const WEIGHT =
+  /\b(birth[\s-]*)?(?:wt|weight)\b\.?\s*[:=]?\s*(\d{1,3}(?:\.\d+)?)\s*(kg|kgs|lb|lbs)\b/i;
 const HEIGHT = /\b(?:ht|height)\b\.?\s*[:=]?\s*(\d{1,3}(?:\.\d+)?)\s*(cms?|m)\b/i;
 const PULSE = /\b(?:pulse|pr|hr|heart\s*rate)\b\.?\s*[:=]?\s*(\d{2,3})\s*(?:\/\s*min|bpm)?/i;
+
+/**
+ * The first weight on a line that is **not** a birth weight.
+ *
+ * A paediatric vitals line prints both (`Birth-Weight: 2.89 Kg, Weight: 6.75 Kg`), so a match carrying
+ * the `birth` prefix is skipped whole and the search continues after it.
+ */
+function findWeight(text: string): RegExpExecArray | null {
+  let from = 0;
+  for (;;) {
+    const match = WEIGHT.exec(text.slice(from));
+    if (!match) return null;
+    if (!match[1]) return match;
+    from += match.index + match[0].length;
+  }
+}
 
 const KG_PER_LB = 0.45359237;
 
@@ -86,9 +111,9 @@ export function parseVitals(
     }
 
     if (vitals.weightKg === null) {
-      const weight = WEIGHT.exec(line.text);
-      const value = numberFrom(weight);
-      const unit = weight?.[2]?.toLowerCase();
+      const weight = findWeight(line.text);
+      const value = numberFrom(weight, 2);
+      const unit = weight?.[3]?.toLowerCase();
       if (value !== null && unit) {
         const kg = unit.startsWith('l') ? Math.round(value * KG_PER_LB * 10) / 10 : value;
         const rounded = kg;

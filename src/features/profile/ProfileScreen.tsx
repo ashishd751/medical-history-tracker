@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { type MeasurementRow, requireRepositories } from '@/data';
 import {
@@ -19,6 +19,7 @@ import {
   AppBloodTypeDialog,
   AppButton,
   AppCard,
+  AppChip,
   AppChoiceGrid,
   AppDateField,
   AppDialog,
@@ -97,6 +98,11 @@ export function ProfileScreen() {
   /** Set while a change to an already-recorded blood type waits for confirmation. */
   const [bloodTypePending, setBloodTypePending] = useState<{ next: BloodType | null } | null>(null);
   const [addOpen, setAddOpen] = useState(false);
+  const [showAllMedications, setShowAllMedications] = useState(false);
+  /** The medication whose Stop dialog is open, if any. */
+  const [stopping, setStopping] = useState<{ readonly id: string; readonly name: string } | null>(
+    null,
+  );
   const [pendingDelete, setPendingDelete] = useState<MeasurementRow | null>(null);
 
   const record = person.data;
@@ -188,6 +194,30 @@ export function ProfileScreen() {
   const snapshot = profile.data ?? null;
   const rows = history.data ?? [];
 
+  // Current medication lives here, not on Home (ADR-073): stopping a course is an action, and Home is a
+  // read-only summary. Two rows of chips are shown and the rest live in a sheet, so the page length does
+  // not depend on how many medications a person is on.
+  const medications = snapshot?.medications ?? [];
+  const visibleMedications = medications.slice(0, 4);
+  const hasMoreMedications = medications.length > visibleMedications.length;
+
+  /** Marks the medication stopped from today. The record it came from is untouched. */
+  const stopMedication = () => {
+    if (!stopping || !personId) return;
+    const repositories = requireRepositories();
+    const stopped = repositories.medications.setStatus(personId, stopping.id, 'stopped');
+    const ended = stopped.ok
+      ? repositories.medications.update(personId, stopping.id, { endOn: today })
+      : stopped;
+    setStopping(null);
+    if (!stopped.ok || !ended.ok) {
+      setError(strings.errors.db);
+      return;
+    }
+    setError(null);
+    refresh();
+  };
+
   // Six short facts in two columns use the whole card width; long free text goes full width below.
   const facts: AppFact[] = [
     { label: strings.profile.dob, value: formatDisplayDate(record.dob), testID: 'profile-dob' },
@@ -278,6 +308,75 @@ export function ProfileScreen() {
       <AppText variant="caption" color="muted">
         {strings.app.disclaimer}
       </AppText>
+
+      <AppSectionHeader
+        title={strings.home.currentMedications}
+        actionLabel={hasMoreMedications ? strings.home.viewAll : undefined}
+        onAction={hasMoreMedications ? () => setShowAllMedications(true) : undefined}
+        testID="current-medications-header"
+      />
+      {medications.length > 0 ? (
+        <>
+          <View style={styles.chips} testID="current-medications">
+            {visibleMedications.map((medication) => (
+              // The id is the key: two rows can carry the same name after a dose change, and keying on
+              // the name made React warn about duplicate children (owner's report, 1 Dec).
+              <AppChip
+                key={medication.id}
+                label={medication.name}
+                onPress={() => setStopping(medication)}
+                testID={`stop-medication-${medication.id}`}
+              />
+            ))}
+          </View>
+          <AppText variant="caption" color="muted">
+            {strings.profile.currentMedicationsHint}
+          </AppText>
+        </>
+      ) : (
+        <AppText variant="body" color="muted" testID="no-current-medications">
+          {strings.home.noMedications}
+        </AppText>
+      )}
+
+      <AppSheet
+        visible={showAllMedications}
+        onDismiss={() => setShowAllMedications(false)}
+        title={strings.home.currentMedications}
+        testID="medications-sheet"
+      >
+        <ScrollView contentContainerStyle={styles.sheetList} testID="medications-sheet-list">
+          {medications.map((medication) => (
+            <AppChip
+              key={medication.id}
+              label={medication.name}
+              onPress={() => {
+                setShowAllMedications(false);
+                setStopping(medication);
+              }}
+              testID={`stop-medication-all-${medication.id}`}
+            />
+          ))}
+        </ScrollView>
+        <AppButton
+          label={strings.common.close}
+          variant="secondary"
+          onPress={() => setShowAllMedications(false)}
+          fullWidth
+          testID="close-medications"
+        />
+      </AppSheet>
+
+      <AppDialog
+        visible={stopping !== null}
+        title={strings.profile.stopMedicationTitle}
+        message={stopping === null ? '' : strings.profile.stopMedicationBody(stopping.name)}
+        confirmLabel={strings.profile.stopMedicationAction}
+        cancelLabel={strings.common.cancel}
+        onConfirm={stopMedication}
+        onCancel={() => setStopping(null)}
+        testID="stop-medication-dialog"
+      />
 
       <AppSectionHeader
         title={strings.profile.measurementHistory}
@@ -387,4 +486,6 @@ export function ProfileScreen() {
 const styles = StyleSheet.create({
   divider: { borderTopWidth: StyleSheet.hairlineWidth, marginVertical: spacing.xs },
   sheet: { gap: spacing.sm },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  sheetList: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingBottom: spacing.sm },
 });

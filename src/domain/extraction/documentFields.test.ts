@@ -29,8 +29,8 @@ describe('readDate', () => {
   });
 
   it('reads the day-first named-month form laboratories print', () => {
-    // Laboratories print "Collected : 14/Mar/2025 09:20"; the collection time used to defeat the read.
-    expect(readDate('Collected : 14/Mar/2025 09:20')).toBe('2025-03-14');
+    // Laboratories print "Collected : 14/Mar/2025 10:15"; the collection time used to defeat the read.
+    expect(readDate('Collected : 14/Mar/2025 10:15')).toBe('2025-03-14');
     expect(readDate('02-Nov-2026')).toBe('2026-11-02');
   });
 

@@ -286,7 +286,7 @@ describe('parseLabReport on a table the engine read column by column', () => {
       iosLines([
         'Name',
         ': Mr. Synthetic Person',
-        'Collected : 14/Mar/2025 09:20',
+        'Collected : 14/Mar/2025 10:15',
         'Dr. A. Synthetic',
         'SYNTHETIC',
         'DIAGNOSTICS®',

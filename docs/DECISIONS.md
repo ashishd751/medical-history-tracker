@@ -1299,7 +1299,9 @@ person restored), `onboardedAt` if missing, `lastBackupAt = manifest.createdAt` 
 installed is the most recent backup this phone knows of), and `session.refresh()` in the screen.
 
 **Consequences.** `restoreApply.test.ts` proves a full round trip (every table and every file hash
-equal), a rollback on a foreign-key failure and a rollback on a failed directory rename.
+equal), a rollback on a foreign-key failure and a rollback on a failed directory rename. The
+in-process rollback above covers a _failure_; a process **kill** between the swap and the commit is
+covered by the journal in ADR-061.
 
 ## ADR-057 Missing files, cache cleanup and what "last backup" means
 
@@ -1362,3 +1364,321 @@ The screens show the phase _before_ the transaction starts. The accepted limit i
 **5,000 records with attachments on a mid-range phone**, well beyond a family's ten years of visits;
 beyond that the app still works, it just blocks longer. The volume test caps the CI run at 10 s so a
 regression to per-row statements fails loudly.
+
+## ADR-061 A restore journals itself, so a kill between the swap and the commit is recoverable
+
+**Context.** ADR-056's rollback runs when `applyRestore` _returns_ a failure. A force-stop or an OS
+kill runs nothing: the app died between moving the user's `attachments/` and `thumbs/` into
+`staging/<restore>/old/`, installing the archive's folders, and committing the rows. The next launch
+saw old rows, the archive's files, and the user's only copy inside a staging folder that
+`sweepAttachmentFiles` deletes because no draft references it. The window is short (the Replace
+transaction measured 697 ms for 5,000 records) but the loss would be total, and the Phase 5 checklist
+never exercised a kill during an import.
+
+**Decision.** Replace records what it is about to do before it does it, and marks the commit:
+
+1. **Journal first.** Before the first rename, `staging/<restore>/restore-journal.json` is written:
+   `{ restoreId, dirs, archiveDirs, startedAt }`. `archiveDirs` is read from the extracted archive at
+   that moment, so a rollback can tell "the phone had no such folder" from "the rename never ran".
+   The journal is a _plan_, not a log: which folders already moved aside is read back from the disk
+   (`old/<dir>` exists), so an interruption between two renames needs no bookkeeping.
+2. **The marker rides the commit.** `replaceAll(rows, marker)` inserts `restore.completedId` into
+   `app_setting` **inside** the import transaction. "The archive's rows are committed" and "this
+   restore is done" are therefore one atomic fact, whichever side of it the process dies on.
+3. **Recovery before the sweeper.** `sweepAttachmentsAtStartup` runs `recoverInterruptedRestore`
+   first: a journal whose marker matches **rolls forward** (delete `old/` and the staging folder); one
+   whose marker is absent or names another restore **rolls back** (park the archive's folders in
+   `discard/`, rename the saved ones back, delete the staging folder). A journal that cannot be parsed
+   leaves its folder untouched and is retried next launch.
+4. **The sweeper is told.** A staging folder holding a journal or an `old/` directory is never
+   deleted by `sweepAttachmentFiles`, whatever the draft says.
+
+**Consequences.** `restoreCrash.test.ts` stops the whole process — every file-store call throws from
+that point, so no rollback can run — at five points (before the first rename, after both folders moved
+aside, mid-swap, inside `replaceAll`, and after the commit before cleanup) and proves the recovered
+state is entirely the old phone or entirely the archive, rows included. Merge is unchanged: it copies
+files and inserts rows without a swap, and a kill there leaves only unreferenced files, which the
+sweeper already removes.
+
+## ADR-062 The extraction contract: one line list, per-engine gates, blank beats wrong
+
+**Context.** Phase 6 reads a printed document on the device and pre-fills the record form. The two
+engines disagree about structure — Apple Vision returns one block per line, ML Kit paragraph blocks
+with several lines — and about confidence: on the same 13 samples Apple averaged 0.92 on printed pages
+and ML Kit 0.77 (ADR-016). Parsers written against either engine's tree would be untestable without a
+device, and a single global confidence threshold would be wrong for one of the two.
+
+**Decision.**
+
+1. **One list of lines.** `OcrLine { text, page, confidence, bounds }` is the only thing parsers see.
+   The platform adapter flattens both engines into it; `engine` travels alongside so the gate can pick
+   the right thresholds. Fake output in both shapes is committed as synthetic fixtures.
+2. **A field is a value plus its evidence.** `ExtractedField<T>` carries `confidence` and a
+   `status` of `confident` or `check`. **A value below the check threshold is not a field at all**:
+   `fieldFrom` returns `null`, so "blank beats wrong" is enforced by the type rather than by every
+   caller remembering to look at a status.
+3. **Thresholds are a per-engine table** (`ENGINE_THRESHOLDS`, starting at 0.85 / 0.5 from the
+   handoff). T13 calibrates them against the synthetic documents on both platforms; until then the
+   values are a starting point, not a measurement, and the file says so.
+4. **A missing confidence is a chip, not trust.** An engine that reports nothing for a line produces
+   `check`, because silence is not evidence.
+5. **The result is persisted, so it is parsed.** The extraction goes into the record draft (which
+   survives a kill during review) as JSON, and a Zod schema validates it on the way back. A draft that
+   fails the schema is discarded, never half-applied.
+6. **`ocr_text` is capped at 20,000 characters** and is **not** in `record_fts`: the search index is
+   keyed by `record.rowid` and adding a column would need a migration and a rebuild for no search the
+   user asked for.
+
+**Consequences.** Every domain test runs in Jest, in both engine shapes, and asserts the _values_ are
+identical while the _statuses_ differ by engine confidence — which is exactly the property the gate is
+supposed to have. `pendingCheckKeys` gives the review screen and the save-gate dialog one list.
+
+## ADR-063 Printed lab reports and prescriptions: a dictionary, two parsers, no invented ranges
+
+**Context.** A printed Indian lab report is a table whose columns are separated by whitespace the
+engine may collapse, whose analytes are spelled three ways each, and whose reference ranges are the
+laboratory's. A printed prescription is a numbered list of `Form Name Strength Frequency Duration`
+in no fixed order.
+
+**Decisions.**
+
+- **A bundled dictionary, no bundled ranges.** `assets/analytes/analytes.json` holds 72 common
+  analytes with a canonical name, a canonical unit and synonyms — never a normal range. A flag is
+  derived from the range printed on the document (or an explicit H/L/arrow), otherwise it is
+  `unknown`. Deriving "normal" from a range the app invented would be a clinical claim this app cannot
+  make.
+- **Boundary-aware, longest-first matching.** A label counts only with a space on both sides (`alt` is
+  not in `salt`, `t3` is not in `ft3`), and the longest alias wins (`hba1c` over `hb`). Two labels on
+  one line are two columns; a label alone on a line is a wrapped name remembered for the next line.
+- **Conversions are a short, explicit table.** mmol/L → mg/dL for glucose and lipids, µmol/L →
+  mg/dL for creatinine and bilirubin, g/L → g/dL for haemoglobin, and a few more, applied to the value
+  _and_ the range so the flag is computed in one unit. An unrecognised unit keeps its own text and the
+  reading is chipped.
+- **A reading with no printed unit is chipped.** The scale is then unknown, so even a confident line
+  is shown with the chip and the canonical unit.
+- **Dates are day-first when ambiguous.** `02/11/2026` is 2 November; a first number above 12 forces
+  month-first. A date the calendar rejects is skipped.
+- **The classifier scores words, not pixels.** Strong lab words, strong prescription words, dictionary
+  hits and printed ranges; within one point the answer is `other` so the user picks on the Add sheet.
+- **Frequency codes become words** (`BD` → twice a day, `1-0-1` → morning and night) and the printed
+  token is kept in `notes`, so normalising loses nothing.
+- **Out of scope, deliberately:** handwriting detection, a handwriting banner, candidate chips and
+  crops (Phase 7), and vitals extracted from a prescription (the contract has no vitals field yet; the
+  Phase 6 checklist item that depends on it stays open).
+
+### Revision — 30 November 2026, after the owner scanned a real report
+
+**What went wrong.** On an iPhone, the owner scanned a real printed lab report: the recognised text
+was complete and correct, but the form showed "Could not read this" almost everywhere and the
+facility read `DIAGNOSTICS®`. The text was fine; the parser was not. Both engines flatten a table into
+a single column of strings:
+
+- **Apple Vision** emits the page as _runs_ — every label, then every value, then every range, then
+  every unit. No value ever shares a line with its label, so a line parser pairs nothing.
+- **ML Kit** _interleaves_ columns — a label, a value from another column, the next label. Runs are
+  broken, and a phone number can land directly under a test name.
+
+**What changed.**
+
+- **`alignColumnBlocks`** pairs a run of label lines with the run of value lines (and ranges) that
+  follows it, emitting one `label value range` row per test for the ordinary parser. It refuses to
+  pair when the runs do not line up, when a run is a single label with no printed range (ML Kit's
+  interleaving case), or when a "value" is really an identifier (nine or more digits, no decimal).
+  A parenthesised fragment like `(MCHC)` is a wrapped label tail, not a row.
+- **`rebuildRowsFromBounds`** is the fallback: when the linear parse still finds no readings, the
+  cells' boxes are used to rebuild visual rows (group by vertical centre, sort left to right). This
+  is what recovers ML Kit's output. It needs every line to have bounds, and it never guesses.
+- **Numbers** keep their thousands separators through normalisation, and a token the engine merged
+  from two columns (`4.8.9`) is refused rather than truncated to `4.8`.
+- **Dates** accept the `02/Nov/2026` form laboratories print.
+- **Patient names** are read from a bare `Name` label and the `: Mr. …` line beneath it; `Client Name`
+  (the employer) and `Test Name` (the analyte) are never the patient.
+- **Doctors:** `Dr.SELF` is a laboratory placeholder and is rejected.
+- **Facilities:** a bare `DIAGNOSTICS®` is not a name; a split letterhead (`SYNTHETIC` + `DIAGNOSTICS®`)
+  is joined, and corporate registration footers are rejected.
+
+**Measured on the owner's real 6-page report** (aggregate only): Apple Vision went from **0 readings
+and no date** to **12 readings on page 1 alone**, with the date (`02/11/2026`), patient name and
+`SYNTHETIC DIAGNOSTICS`; ML Kit went from **0 readings** to **10 readings** and the correct date via the
+geometry fallback.
+
+**Still limited, honestly.** A value the engine merged from two columns is dropped; an OCR digit error
+(`MCV` read as 83 instead of 85.8) is shown _with a chip_, because the text really says 83 — the gate
+cannot detect a wrong digit, only a doubtful line. Units printed in their own column block stay
+unpaired, so a scanned reading shows the dictionary's canonical unit with the Check chip. Calibration
+and a per-engine accuracy table remain T13 work.
+
+## ADR-064 One scan service, and a failed read keeps its file
+
+**Context.** Phase 6 needs to turn a picked document into a prefill without writing a record. The
+device-facing pieces existed (the attachment pipeline, the recognition port, the all-pages PDF
+renderer) but nothing joined them, and the first cut of the join deleted every file it had staged as
+soon as anything went wrong — which made "Attach the file and fill in manually" impossible to offer.
+
+**Decision.**
+
+1. **One service, in `src/features/records/scan/`.** `scanDocument(deps, request)` is a straight
+   line: pick → stage through `attachmentService` → `prepare()` the engine → rasterise a PDF page by
+   page or use the staged image → recognise each page → classify (unless the user chose a kind) →
+   parse → return the extraction plus the staged file. It lives under `records` because it must reuse
+   that feature's attachment pipeline and features may not reach into each other (ADR-030).
+2. **Everything device-facing is injected.** `ScanDeps` carries the attachment service, the engine,
+   the PDF renderer, the file store, `onProgress` and `isCancelled`, so the whole pipeline runs in
+   Jest with fakes. `scanDeps.ts` is a separate module for the same reason `backupDeps.ts` is: a
+   component test mocks that one file instead of loading `expo-ai-kit`.
+3. **`prepare()` runs once, before the first page.** On Android this is where the ML Kit script model
+   is installed through Google Play services; a missing model is a named failure, not a generic one.
+4. **A PDF is rasterised one page at a time, capped at ten.** The library's `generateAllPages` would
+   hold a whole document in memory with no cap and no progress; `renderPages` reports each page as it
+   lands and treats the library's `INVALID_PAGE` as end-of-document.
+5. **Cancel is checked between pages.** A long PDF therefore stops promptly rather than instantly; the
+   screen disables its Cancel button while it waits, and a cancelled run removes only the files that
+   run staged.
+6. **A failed read keeps its staged file and returns it.** This is a deliberate change from the first
+   implementation, which cleaned up inside the service. The screen owns the two honest next steps:
+   hand the file to the form with no prefill, or discard it. Nothing else ever deletes a draft's
+   earlier attachments.
+7. **Nothing here writes a record.** The service returns the prefill; saving stays on the normal path
+   so the Phase 3 profile sync and the "Profile updated" sheet are untouched.
+8. **The preview the service returns is a cache URI and is not persisted.** The review screen derives
+   its pinned preview from the staged attachment instead (ADR-065).
+
+**Consequences.** The scan is fully testable without a device (11 service tests plus the screen's 4).
+The cost is that the caller must dispose of staged files on failure; the startup sweeper remains the
+backstop for a kill in the middle of that decision. A scan that fails after `prepare()` has spent the
+model download, which the user is told about before it happens.
+
+## ADR-065 The review screen: a draft, chips that clear, and a gate that can be passed
+
+**Context.** The prefill must survive a kill during review, the user must be able to check every value
+against the original, and nothing may be saved by accident. Some of what a scan reads has no form
+field at all — `patientName` belongs to the profile and `bloodType` is edited on the Profile screen.
+
+**Decision.**
+
+1. **The prefill lives in the record draft.** `/scan` writes the draft once, on success —
+   `{recordId, draftId, values, attachments, scan: {extraction, previewRelPath, stagedId}}` — and then
+   opens the normal form. The extraction is validated with the domain's Zod schema on the way back; a
+   draft whose staged file is gone loses its `scan` rather than showing values with nothing to check
+   them against. This is also what lets the startup sweeper protect the staging folder (ADR-022).
+2. **The preview is a relative path.** `scanService` returns an absolute cache URI for a rendered PDF
+   page; the draft stores `previewRelPath` (the full image, or a PDF's first-page thumbnail) so a
+   reinstall or a container move cannot leave a dead URI behind.
+3. **Chips sit where the value is.** Date, doctor, facility and each medication and reading row carry
+   their own amber Check chip; the two keys with no field (`patientName`, `bloodType`) are listed in
+   the review card above the form, where they can still be confirmed. A chip clears when it is tapped
+   **or** when that field is edited — the edit calls back into the screen, so the chip does not depend
+   on comparing watched values (which in practice could be a render behind).
+4. **`reviewed_at` only means something was reviewed.** A row that started with a chip and no longer
+   has one is stamped; a confident value nobody looked at keeps `reviewed_at` null. A typed row keeps
+   the repository's existing behaviour (stamped at write time), because typing it _is_ the review.
+5. **The card holds what a form field cannot:** the persistent banner, the original pinned at the top
+   and pinch-zoomable (plus a full-screen "View original" sheet), a collapsible Recognised text
+   section, and `couldNotRead` wherever the gate rejected a value — never an empty input pretending to
+   be one.
+6. **The save gate is a dialog with an honest way out.** Save with chips remaining opens
+   `saveGateTitle` / `saveGateBody(count)`; _Review_ closes it and returns to the form, _Save anyway_
+   saves. Backing out asks `discardTitle` and, on confirm, deletes the staged file, the draft and the
+   setting.
+7. **A scanned blood group is a question, not an edit.** If it differs from the profile,
+   `requiresBloodTypeConfirmation` opens the existing dialog before the write. _Cancel_ keeps the
+   stored value and still saves the record; _Change_ applies the new value **after** the record
+   commits, so a failed save never moves the profile, and the profile diff then reports the change in
+   the usual sheet.
+8. **Provenance is explicit.** Rows the scan produced carry `source: 'ocr'` on the form row (so it
+   travels through the draft), the scanned attachment is written with `ocr_text` capped by
+   `capOcrText`, and readings gained the `source`/`reviewed_at` inputs the repository was missing.
+
+**Consequences and limits, stated rather than hidden.**
+
+- Chips are keyed by index (`reading.2`, `medication.0.name`) because that is what the domain's
+  `pendingCheckKeys` produces. Deleting a row shifts the indices; the chips that remain still describe
+  real rows, but a chip can attach to a neighbouring row after a deletion. Reordering is not possible
+  in this form, so the window is narrow; Phase 8 can key chips by row id if it becomes a nuisance.
+  **Superseded by ADR-066**, which carries the scan key on the row itself.
+- The app keeps one record draft. Opening a scan while an older manual draft is unsaved replaces that
+  draft (its staged folder is then swept). That is the pre-existing single-draft behaviour, not a new
+  one.
+- Thresholds are still the 0.85 / 0.5 starting point for both engines; the 14-item checklist provides
+  the synthetic-document evidence, and calibration stays with T13.
+- The extraction contract has **no vitals field**, so a weight or BP printed on a prescription is not
+  extracted. Checklist item 9 stays open rather than being faked.
+- The chip-index and single-draft limits above are the parts most likely to need revisiting; they are
+  recorded here so a later session does not have to rediscover them.
+- **iOS: the form is opened in two steps after a scan.** Navigating straight from `/scan` to
+  `/record/new` once a picker returned left the root view mounted but empty — no JS error, no crash,
+  just a blank screen (reproduced with both the photo and the document picker). The scan screen now
+  returns to the tabs and opens the form a beat later, which is the same route the "Fill in manually"
+  button takes and is stable. Android does not care either way, but both platforms use the one path.
+
+---
+
+## ADR-066 A Check chip travels on its row, not on its index
+
+**Context.** `pendingCheckKeys` mints keys from the extraction's row indices (`reading.2`,
+`medication.0.name`), and the review screen used them as positions. Deleting a scanned row therefore
+left a chip pointing at its neighbour and the save gate counting a field that was no longer on screen
+(the owner scanned eight readings, removed one, and Save still said "8 fields are still marked
+Check"). ADR-065 recorded this as a known limitation.
+
+**Options.** (a) an `onRowRemoved(index)` callback that drops the removed key and shifts every key
+above it down — small, but every future reorder or insert has to remember the rule; (b) key chips by
+`useFieldArray`'s `field.id` — regenerated on mount, so a draft restored after a kill loses the
+mapping; (c) carry the scan key on the row itself.
+
+**Decision.** (c). `scanKey?: string` on the medication and reading row schema, minted by
+`rowScanKey(kind, index)` in the domain beside `pendingCheckKeys` (so the key the extraction produces
+and the key the row carries cannot drift), stamped by `prefillFromExtraction`, and persisted in the
+record draft with the rest of the values. `pendingKeysRemaining(initial, confirmed, liveRows)` drops
+the keys of a row that is no longer in the form; chip lookups go through the row's key; and
+`reviewed_at` is resolved by key rather than position, so a confirmation cannot be stamped onto the
+row that moved up into its place. A draft written before this change is given keys by position in
+`parseDraft` — the old behaviour exactly, because the old draft does not record which row was which,
+but at least the gate does not silently empty.
+
+**Consequences.** Deleting a row takes its chip and its keys with it, and the gate count matches what
+is on screen. Chips stay on the rows they describe when a neighbour is removed. A row added by hand
+carries no key and is never chipped. Keys are still minted from extraction indices, so two rows can
+never share one — but a restored pre-ADR-066 draft keeps the old, slightly wrong attribution until it
+is saved or discarded.
+
+---
+
+## ADR-067 A dismissed dialog means nothing happened
+
+**Context.** `AppDialog` wired Paper's `onDismiss` to `onCancel`. The scan save gate uses "Save
+anyway" as its cancel button, so tapping the scrim or pressing Android's back button saved the record
+without the user ever choosing it (owner-reported, both platforms).
+
+**Options.** (a) swap the gate's callbacks so the safe action is `onCancel` — fixes this dialog, moves
+the trap to the next caller, and reverses the button semantics; (b) make a dismissal explicit.
+
+**Decision.** (b). `AppDialog` gains an optional `onDismiss?: () => void` that defaults to `onCancel`,
+so the discard, blood-group and delete confirmations keep today's behaviour (walking away from
+"Delete this?" _is_ answering no). The save gate passes `() => answerGate(false)`, which is exactly
+what Review does: close the dialog, save nothing. Paper routes the backdrop press, the Android back
+button and the accessibility escape through that one `onDismiss`, so one parameter covers all three.
+
+**Consequences.** A dialog whose cancel button _acts_ rather than declines must now pass `onDismiss`
+explicitly; the shared default keeps every other caller honest. Covered by an `AppDialog` test (the
+default) and two screen tests (scrim tap and hardware back both save nothing).
+
+---
+
+## ADR-068 The review card's general facts use the shared fact grid
+
+**Context.** The five facts a scan can read but a record field cannot hold (`patientName`, date,
+doctor, facility, blood type) were five custom full-width rows of label-over-value. On a phone they
+read as a single narrow column and left the right half of the card empty (owner's screenshot).
+
+**Options.** (a) hand-rolled two-column rows in `ScanReviewSection`; (b) `AppFactGrid`, the tile grid
+Profile, Home, Backup and the restore wizard already use.
+
+**Decision.** (b), with the amber Check chip passed as the tile's `accessory`. It shares the row
+between tiles, collapses to one column at an OS font scale of 1.5 or more so a date never wraps
+mid-string, and keeps one visual language across the app instead of a second copy of the same styles.
+The `scan-row-*` test IDs stay, so the existing screen tests keep asserting the same rows.
+
+**Consequences.** Values render in the grid's `subtitle` style, so a value the gate rejected is no
+longer muted by colour — the words "Could not read this" carry it, as they already did on Profile.
+Layout was re-checked at 360 dp and at font scale 1.3 in both themes.

@@ -1,0 +1,80 @@
+# Phase 6 device walk-through: pick a PDF, review the prefill, pass the gate, save.
+#
+# Run from the repo root:
+#   maestro --device emulator-5554 test .maestro/scan/upload-and-review.yaml
+#
+# The documents are synthetic and live on the device only: push them with
+#   adb push <file>.pdf /sdcard/Download/
+#   adb push <file>.png /sdcard/Pictures/ && media-scan it
+# This flow keeps the app's data: it does not clear state, so the owner's records survive.
+appId: com.ashishd751.medicalhistory
+---
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: 'snapshot-card'
+    timeout: 120000
+
+# --- Add sheet: the upload card is active ------------------------------------
+- tapOn:
+    id: 'tab-add'
+- extendedWaitUntil:
+    visible:
+      id: 'add-sheet'
+    timeout: 15000
+- assertVisible:
+    text: 'Upload a report or prescription'
+- assertVisible:
+    text: 'Add photo'
+- assertVisible:
+    text: 'Add file'
+
+# --- Pick the kind, then the file -------------------------------------------
+- tapOn:
+    id: 'scan-kind-lab_report'
+- tapOn:
+    id: 'add-upload-file'
+- extendedWaitUntil:
+    visible: 'Downloads'
+    timeout: 20000
+- tapOn: 'lab-3page.pdf'
+
+# --- Review ----------------------------------------------------------------
+- extendedWaitUntil:
+    visible:
+      id: 'scan-review'
+    timeout: 180000
+- assertVisible:
+    text: 'Filled from your scan. Please check the details against the original before saving.'
+- assertVisible:
+    id: 'scan-preview'
+- assertVisible:
+    text: 'View original'
+# The section sits below the pinned original and the header rows, so scroll to it first.
+- scrollUntilVisible:
+    element:
+      id: 'scan-toggle-text'
+    direction: DOWN
+    timeout: 20000
+- assertVisible:
+    text: 'Recognised text'
+
+# --- The gate asks before anything is written -------------------------------
+- tapOn:
+    id: 'save-record'
+- assertVisible:
+    text: 'Some details still need a check'
+- tapOn: 'Review'
+- assertNotVisible:
+    text: 'Some details still need a check'
+- assertVisible:
+    id: 'screen-record-form'
+
+# --- Save anyway, then confirm it landed ------------------------------------
+- tapOn:
+    id: 'save-record'
+- tapOn: 'Save anyway'
+- extendedWaitUntil:
+    visible:
+      id: 'screen-record-detail'
+    timeout: 60000

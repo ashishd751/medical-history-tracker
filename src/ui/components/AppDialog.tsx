@@ -15,6 +15,16 @@ export interface AppDialogProps {
   destructive?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
+  /**
+   * What a dismissal outside the buttons means: the scrim, Android's back button, the accessibility
+   * escape. Defaults to `onCancel`, which is what every destructive confirmation wants — walking
+   * away from "Delete this?" is the same as answering no.
+   *
+   * A caller whose cancel button means *something* (rather than nothing) must pass this explicitly,
+   * or a scrim tap silently becomes that action. The scan save gate needs exactly that distinction:
+   * "Save anyway" is its cancel button, and a dismissal must save nothing.
+   */
+  onDismiss?: () => void;
   testID?: string;
 }
 
@@ -32,6 +42,7 @@ export function AppDialog({
   destructive = false,
   onConfirm,
   onCancel,
+  onDismiss,
   testID,
 }: AppDialogProps) {
   const { colors } = useAppTheme();
@@ -40,7 +51,7 @@ export function AppDialog({
     <Portal>
       <Dialog
         visible={visible}
-        onDismiss={onCancel}
+        onDismiss={onDismiss ?? onCancel}
         testID={testID}
         // Paper sets a Material 3 dialog's radius to 7 × theme.roundness. Our roundness token is the
         // 12 pt card radius, so the default would balloon to 84 pt and the title/actions would sit

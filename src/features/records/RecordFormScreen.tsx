@@ -6,13 +6,24 @@ import { Controller, useForm, useWatch } from 'react-hook-form';
 import { BackHandler, ScrollView, StyleSheet, View } from 'react-native';
 
 import { attachmentPathsOf, getFileStore, requireRepositories } from '@/data';
-import { FACILITY_KINDS, MAX_ATTACHMENTS_PER_RECORD, type RecordKind } from '@/domain';
+import {
+  type BloodType,
+  capOcrText,
+  FACILITY_KINDS,
+  MAX_ATTACHMENTS_PER_RECORD,
+  pendingCheckKeys,
+  pendingKeysRemaining,
+  type RecordKind,
+  requiresBloodTypeConfirmation,
+  rowScanKeyOf,
+} from '@/domain';
 import { todayIso } from '@/lib/dates';
 import { uuidv7 } from '@/lib/ids';
 import { publishProfileChange } from '@/lib/profileChangeStore';
 import { useSession } from '@/lib/session';
 import {
   AppBanner,
+  AppBloodTypeDialog,
   AppButton,
   AppDialog,
   AppEmptyState,
@@ -30,13 +41,29 @@ import type { AttachmentGridItem } from './attachments/AttachmentGrid';
 import { type AttachmentAction, AttachmentSection } from './attachments/AttachmentSection';
 import { MedicationsRepeater } from './form/MedicationsRepeater';
 import { ReadingsRepeater } from './form/ReadingsRepeater';
-import { RecordBasicsFields } from './form/RecordBasicsFields';
+import { type BasicsCheckKey, RecordBasicsFields } from './form/RecordBasicsFields';
 import { VitalsFields } from './form/VitalsFields';
 import { buildProfileChangeReport, readProfile, undoPlanForRecord } from './profileSync';
-import { emptyForm, parseDraft, toFormValues, toRecordInput } from './recordFormMapping';
+import {
+  type DraftScan,
+  emptyForm,
+  parseDraft,
+  type RecordProvenance,
+  toFormValues,
+  toRecordInput,
+} from './recordFormMapping';
 import { createRecordFormSchema, type RecordFormValues } from './recordFormSchema';
+import { ScanReviewSection } from './scan/ScanReviewSection';
 
 const MAX = MAX_ATTACHMENTS_PER_RECORD;
+
+/**
+ * How old a draft must be before the form says "Unsaved draft restored."
+ *
+ * A scan writes the draft and opens the form a moment later; announcing a restore there would be
+ * noise. A minute is well past the navigation and well short of "the last time I used this".
+ */
+const DRAFT_RESUME_NOTICE_MS = 60_000;
 
 /**
  * Create or edit a record.
@@ -65,6 +92,8 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
     fromDraft: boolean;
     draftId: string;
     staged: readonly StagedAttachment[];
+    scan: DraftScan | null;
+    draftWrittenAt: number | null;
   }>(() => {
     if (detail) {
       const doctor = detail.record.doctorId
@@ -75,10 +104,19 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
         fromDraft: false,
         draftId: uuidv7(),
         staged: [],
+        scan: null,
+        draftWrittenAt: null,
       };
     }
     if (recordId) {
-      return { values: emptyForm(), fromDraft: false, draftId: uuidv7(), staged: [] };
+      return {
+        values: emptyForm(),
+        fromDraft: false,
+        draftId: uuidv7(),
+        staged: [],
+        scan: null,
+        draftWrittenAt: null,
+      };
     }
     const draft = parseDraft(requireRepositories().settings.getRecordDraft());
     if (draft && draft.recordId === null) {
@@ -88,9 +126,18 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
         // A draft written before Phase 2 has no id; give it one so new files have a home.
         draftId: draft.draftId ?? uuidv7(),
         staged: draft.attachments,
+        scan: draft.scan ?? null,
+        draftWrittenAt: draft.writtenAt ?? null,
       };
     }
-    return { values: emptyForm(), fromDraft: false, draftId: uuidv7(), staged: [] };
+    return {
+      values: emptyForm(),
+      fromDraft: false,
+      draftId: uuidv7(),
+      staged: [],
+      scan: null,
+      draftWrittenAt: null,
+    };
   }, [detail, recordId, unitSystem]);
 
   const doctors = useQuery({
@@ -110,29 +157,50 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
   });
 
   const [leaveOpen, setLeaveOpen] = useState(false);
-  const [banner, setBanner] = useState<string | null>(
-    bootstrap.fromDraft ? strings.recordForm.draftRestored : null,
-  );
+  const [banner, setBanner] = useState<string | null>(() => {
+    // "Restored" is a claim about a past session. A draft written moments ago (by a scan, or by
+    // this form before a reload) is not something the user needs to be told about.
+    if (!bootstrap.fromDraft) return null;
+    const writtenAt = bootstrap.draftWrittenAt;
+    if (writtenAt !== null && Date.now() - writtenAt < DRAFT_RESUME_NOTICE_MS) return null;
+    return strings.recordForm.draftRestored;
+  });
   const [staged, setStaged] = useState<readonly StagedAttachment[]>(bootstrap.staged);
   const [removedIds, setRemovedIds] = useState<readonly string[]>([]);
   const [attachmentsTouched, setAttachmentsTouched] = useState(bootstrap.staged.length > 0);
   const [busy, setBusy] = useState(false);
+
+  // Scan review state (ADR-065). `scan` is fixed for the life of this screen: it is what the
+  // document said, and editing the form does not change that — it only clears chips.
+  const scan = bootstrap.scan;
+  const initialPending = useMemo(() => (scan ? pendingCheckKeys(scan.extraction) : []), [scan]);
+  /** Keys the user tapped Check on, or edited. Cleared chips never come back. */
+  const [confirmed, setConfirmed] = useState<readonly string[]>([]);
+  const [gateOpen, setGateOpen] = useState(false);
+  const [discardOpen, setDiscardOpen] = useState(false);
+  const [bloodPending, setBloodPending] = useState<BloodType | null>(null);
+  /** The validated values waiting on the save gate or the blood-group question. */
+  const [pendingSubmit, setPendingSubmit] = useState<RecordFormValues | null>(null);
 
   const draftId = bootstrap.draftId;
 
   // Files staged while the form is open are unsaved work even when the text fields are untouched.
   const dirty = isDirty || attachmentsTouched;
 
+  // A scan is unsaved work from the first frame, whatever the form's dirty flag says.
+  const unsaved = dirty || scan !== null;
+
   // Android's hardware back must respect the same guard as the header button; without this a
-  // back press silently discards a half-typed record.
+  // back press silently discards a half-typed record or a reviewed scan.
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!dirty) return false;
-      setLeaveOpen(true);
+      if (!unsaved) return false;
+      if (scan) setDiscardOpen(true);
+      else setLeaveOpen(true);
       return true;
     });
     return () => subscription.remove();
-  }, [dirty]);
+  }, [unsaved, scan]);
 
   // `useWatch` rather than `watch()`: the compiler-aware lint rule rejects `watch()`, and this
   // subscribes to the whole form so the draft can be saved while typing.
@@ -143,15 +211,79 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
     if (!dirty) return;
     const timer = setTimeout(() => {
       requireRepositories().settings.saveRecordDraft(
-        JSON.stringify({ recordId: recordId ?? null, draftId, values, attachments: staged }),
+        // The scan travels with the draft so a kill during review keeps the chips and the gate.
+        JSON.stringify({
+          recordId: recordId ?? null,
+          draftId,
+          values,
+          attachments: staged,
+          scan,
+          writtenAt: Date.now(),
+        }),
       );
     }, 400);
     return () => clearTimeout(timer);
-  }, [values, staged, dirty, recordId, draftId]);
+  }, [values, staged, dirty, recordId, draftId, scan]);
 
   const existing = detail?.attachments ?? [];
   const visibleExisting = existing.filter((row) => !removedIds.includes(row.id));
   const files = getFileStore();
+
+  // --- Scan review (ADR-065) -------------------------------------------------------------
+  // The stored blood type, for the one question a scan can raise about the profile (ADR-065).
+  const person = useMemo(
+    () => (personId ? requireRepositories().people.getById(personId) : null),
+    [personId],
+  );
+  const previewUri =
+    scan?.previewRelPath && files.exists(scan.previewRelPath)
+      ? files.toUri(scan.previewRelPath)
+      : null;
+
+  const confirmKeys = (keys: readonly string[]) => {
+    setConfirmed((current) => [...current, ...keys.filter((key) => !current.includes(key))]);
+  };
+
+  /**
+   * A Check chip belongs to its row, not to a position (ADR-066).
+   *
+   * `pendingCheckKeys` mints keys from the extraction's row indices (`reading.2`), and the prefill
+   * stamps that same key on the form row, so deleting a row takes its chips with it instead of
+   * handing them to a neighbour — and the gate stops counting a field nobody can see.
+   */
+  const keysForRow = (scanKey: string | undefined): readonly string[] =>
+    scanKey === undefined ? [] : initialPending.filter((key) => rowScanKeyOf(key) === scanKey);
+
+  // A restored draft can be missing a row array; treating that as "no rows" beats crashing.
+  const medications = Array.isArray(values.medications) ? values.medications : [];
+  const readings = Array.isArray(values.readings) ? values.readings : [];
+
+  const liveScanKeys = new Set<string>();
+  for (const row of medications) if (row.scanKey) liveScanKeys.add(row.scanKey);
+  for (const row of readings) if (row.scanKey) liveScanKeys.add(row.scanKey);
+
+  /** Keys that still need a human: not confirmed, and not belonging to a deleted row. */
+  const pending = pendingKeysRemaining(initialPending, confirmed, liveScanKeys);
+
+  const basicsChecks: Partial<Record<BasicsCheckKey, boolean>> = {
+    date: pending.includes('date'),
+    doctorName: pending.includes('doctorName'),
+    facility: pending.includes('facility'),
+  };
+
+  const medicationKeysAt = (index: number) => keysForRow(medications[index]?.scanKey);
+
+  const medicationCheck = (index: number) =>
+    medicationKeysAt(index).some((key) => pending.includes(key));
+
+  /** A chip clears the whole row: one tap means "I read this row and it is right". */
+  const confirmMedication = (index: number) => confirmKeys(medicationKeysAt(index));
+
+  const readingKeysAt = (index: number) => keysForRow(readings[index]?.scanKey);
+
+  const readingCheck = (index: number) => readingKeysAt(index).some((key) => pending.includes(key));
+
+  const confirmReading = (index: number) => confirmKeys(readingKeysAt(index));
 
   const itemsFor = (roles: readonly StagedAttachment['role'][]): AttachmentGridItem[] => {
     const fromStaged = staged
@@ -249,9 +381,29 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
     if (!FACILITY_KINDS.includes(kind)) setValue('facility', '', { shouldDirty: true });
   };
 
-  const onSubmit = handleSubmit(async (formValues) => {
+  /**
+   * The one write path.
+   *
+   * `blood` is the answer to the scanned-blood-group question, passed explicitly rather than read
+   * from state: state updates land after this render, and asking the same question twice because of
+   * that would be a bug the user sees (ADR-065).
+   */
+  const save = async (formValues: RecordFormValues, blood: 'change' | 'keep' | null = null) => {
     if (!personId) return;
     const repositories = requireRepositories();
+
+    // A blood group read off the paper never replaces one the user recorded without asking
+    // (ADR-044, ADR-065). Cancelling the question keeps the stored value and saves the record.
+    const scannedBlood = scan?.extraction.bloodType?.value ?? null;
+    if (
+      scannedBlood &&
+      blood === null &&
+      requiresBloodTypeConfirmation(person?.bloodType ?? null, scannedBlood)
+    ) {
+      setPendingSubmit(formValues);
+      setBloodPending(scannedBlood);
+      return;
+    }
 
     // Capture the profile before the write, so the diff describes exactly what this save did.
     const profileRequest = { personId, today: todayIso(), bmiPreset };
@@ -287,10 +439,24 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
       }
 
       // 2. One transaction for the record, its children and its attachments.
+      //    A scanned row counts as reviewed when it started with a chip and that chip is gone,
+      //    wherever the row now sits in the list (ADR-066).
+      const provenance: RecordProvenance | undefined = scan
+        ? {
+            reviewedAtFor: (scanKey) =>
+              keysForRow(scanKey).some((key) => confirmed.includes(key)) ? Date.now() : null,
+          }
+        : undefined;
       const input = {
-        ...toRecordInput(formValues, unitSystem),
+        ...toRecordInput(formValues, unitSystem, provenance),
         doctorId,
-        attachments: moved.inputs,
+        // The scanned file keeps what the engine read, so the original can be checked later
+        // without running OCR again (ADR-062).
+        attachments: moved.inputs.map((attachment) =>
+          scan && attachment.id === scan.stagedId
+            ? { ...attachment, ocrText: capOcrText(scan.extraction.text) }
+            : attachment,
+        ),
       };
       const saved = recordId
         ? repositories.records.update(personId, recordId, {
@@ -313,6 +479,13 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
       await service.deleteFiles(removedPaths);
       await service.discardDraft(draftId);
       repositories.settings.clearRecordDraft();
+
+      // The user may have confirmed the scanned blood group; apply it only after the record
+      // committed, so a failed save never changes the profile on its own (ADR-065).
+      if (scannedBlood && blood === 'change') {
+        const updated = repositories.people.update(personId, { bloodType: scannedBlood });
+        if (!updated.ok) setBanner(strings.errors.db);
+      }
 
       // 4. Tell the user what the profile picked up. Undo is offered only for a new record:
       //    an edit replaced the earlier rows, so there is nothing exact left to restore
@@ -337,7 +510,61 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
     } finally {
       setBusy(false);
     }
-  });
+  };
+
+  /**
+   * The save gate (ADR-065).
+   *
+   * Nothing is written while a scanned value is still marked Check unless the user chooses
+   * "Save anyway", which re-enters this function with the gate skipped.
+   */
+  const submit = (formValues: RecordFormValues, options: { gatePassed?: boolean } = {}) => {
+    if (scan && pending.length > 0 && !options.gatePassed) {
+      setPendingSubmit(formValues);
+      setGateOpen(true);
+      return;
+    }
+    void save(formValues);
+  };
+
+  const onSubmit = handleSubmit((formValues) => submit(formValues));
+
+  const answerGate = (passed: boolean) => {
+    setGateOpen(false);
+    const waiting = pendingSubmit;
+    setPendingSubmit(null);
+    // "Review" only closes the dialog; re-submitting would open it again, because the chips are
+    // still there. That is the one way to fail this gate politely.
+    if (passed && waiting) submit(waiting, { gatePassed: true });
+  };
+
+  const answerBlood = (decision: 'change' | 'keep') => {
+    setBloodPending(null);
+    const waiting = pendingSubmit;
+    setPendingSubmit(null);
+    if (waiting) void save(waiting, decision);
+  };
+
+  const discardScan = () => {
+    void (async () => {
+      await getAttachmentService().discardDraft(draftId);
+      requireRepositories().settings.clearRecordDraft();
+      setDiscardOpen(false);
+      router.back();
+    })();
+  };
+
+  const requestLeave = () => {
+    if (scan) {
+      setDiscardOpen(true);
+      return;
+    }
+    if (dirty) {
+      setLeaveOpen(true);
+      return;
+    }
+    router.back();
+  };
 
   if (missing) {
     return (
@@ -350,12 +577,21 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
   return (
     <AppScreen
       title={recordId ? strings.recordForm.editTitle : strings.recordForm.newTitle}
-      onBack={() => (dirty ? setLeaveOpen(true) : router.back())}
+      onBack={requestLeave}
       scroll={false}
       safeAreaBottom
       testID="screen-record-form"
     >
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        {scan ? (
+          <ScanReviewSection
+            extraction={scan.extraction}
+            previewUri={previewUri}
+            pending={pending}
+            onConfirm={confirmKeys}
+          />
+        ) : null}
+
         {banner ? <AppBanner tone="info" message={banner} testID="form-banner" /> : null}
 
         <RecordBasicsFields
@@ -363,10 +599,23 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
           kind={values.kind}
           onChangeKind={onChangeKind}
           doctorSuggestions={doctors.data?.slice(0, 3).map((doctor) => doctor.name)}
+          checks={scan ? basicsChecks : undefined}
+          onConfirmCheck={(key) => confirmKeys([key])}
+          onFieldEdited={(key) => confirmKeys([key])}
         />
 
-        <MedicationsRepeater control={control} />
-        <ReadingsRepeater control={control} />
+        <MedicationsRepeater
+          control={control}
+          checks={scan ? medicationCheck : undefined}
+          onConfirmCheck={confirmMedication}
+          onRowEdited={confirmMedication}
+        />
+        <ReadingsRepeater
+          control={control}
+          checks={scan ? readingCheck : undefined}
+          onConfirmCheck={confirmReading}
+          onRowEdited={confirmReading}
+        />
         <VitalsFields control={control} unitSystem={unitSystem} />
 
         <AttachmentSection
@@ -458,6 +707,42 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
         }}
         onCancel={() => setLeaveOpen(false)}
         testID="leave-dialog"
+      />
+
+      <AppDialog
+        visible={gateOpen}
+        title={strings.scan.saveGateTitle}
+        message={strings.scan.saveGateBody(pending.length)}
+        // "Review" and "Keep reviewing" both close the dialog; only "Save anyway" proceeds.
+        confirmLabel={strings.scan.review}
+        cancelLabel={strings.scan.saveAnyway}
+        onConfirm={() => answerGate(false)}
+        onCancel={() => answerGate(true)}
+        // The cancel button here *saves*, so a scrim tap or Android's back button must not reach it:
+        // a dismissal means nothing happened, which is exactly what Review does (ADR-067).
+        onDismiss={() => answerGate(false)}
+        testID="scan-save-gate"
+      />
+
+      <AppDialog
+        visible={discardOpen}
+        title={strings.scan.discardTitle}
+        message={strings.scan.discardBody}
+        confirmLabel={strings.scan.discard}
+        cancelLabel={strings.scan.keepEditing}
+        destructive
+        onConfirm={discardScan}
+        onCancel={() => setDiscardOpen(false)}
+        testID="scan-discard-dialog"
+      />
+
+      <AppBloodTypeDialog
+        visible={bloodPending !== null}
+        previous={person?.bloodType ?? null}
+        next={bloodPending}
+        onConfirm={() => answerBlood('change')}
+        onCancel={() => answerBlood('keep')}
+        testID="scan-blood-dialog"
       />
     </AppScreen>
   );

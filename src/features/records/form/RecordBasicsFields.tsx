@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { FACILITY_KINDS, RECORD_KINDS, type RecordKind } from '@/domain';
 import {
+  AppChip,
   AppChoiceGrid,
   AppDateField,
   AppField,
@@ -15,6 +16,9 @@ import {
 
 import type { RecordFormValues } from '../recordFormSchema';
 
+/** The header fields a scan can pre-fill and that live on this part of the form. */
+export type BasicsCheckKey = 'date' | 'doctorName' | 'facility';
+
 const KIND_OPTIONS = RECORD_KINDS.map((kind) => ({ value: kind, label: recordKindLabel(kind) }));
 
 export interface RecordBasicsFieldsProps {
@@ -22,6 +26,11 @@ export interface RecordBasicsFieldsProps {
   kind: RecordKind;
   onChangeKind: (kind: RecordKind) => void;
   doctorSuggestions?: readonly string[] | undefined;
+  /** Keys still marked Check; the chip clears on edit here or on a tap (ADR-065). */
+  checks?: Partial<Record<BasicsCheckKey, boolean>>;
+  onConfirmCheck?: (key: BasicsCheckKey) => void;
+  /** Called when the user edits a field, so its chip can clear without waiting for a save. */
+  onFieldEdited?: (key: BasicsCheckKey) => void;
 }
 
 /**
@@ -35,20 +44,37 @@ export function RecordBasicsFields({
   kind,
   onChangeKind,
   doctorSuggestions,
+  checks,
+  onConfirmCheck,
+  onFieldEdited,
 }: RecordBasicsFieldsProps) {
+  const check = (key: BasicsCheckKey) =>
+    checks?.[key] && onConfirmCheck ? (
+      <AppChip
+        label={strings.scan.checkChip}
+        tone="check"
+        onPress={() => onConfirmCheck(key)}
+        testID={`check-${key}`}
+      />
+    ) : null;
+
   return (
     <View style={styles.root}>
       <Controller
         control={control}
         name="date"
         render={({ field, fieldState }) => (
-          <View>
+          <View style={styles.fieldAndCheck}>
             <AppDateField
               label={strings.recordForm.date}
               value={field.value}
-              onChange={field.onChange}
+              onChange={(value) => {
+                field.onChange(value);
+                onFieldEdited?.('date');
+              }}
               testID="form-date"
             />
+            {check('date') ? <View style={styles.chipRow}>{check('date')}</View> : null}
             {fieldState.error ? (
               <AppText variant="caption" color="danger">
                 {fieldState.error.message}
@@ -105,14 +131,20 @@ export function RecordBasicsFields({
         control={control}
         name="doctorName"
         render={({ field }) => (
-          <AppField
-            label={strings.recordForm.doctor}
-            value={field.value}
-            onChangeText={field.onChange}
-            placeholder={strings.recordForm.doctorPlaceholder}
-            helperText={doctorSuggestions?.join(' · ')}
-            testID="form-doctor"
-          />
+          <View style={styles.fieldAndCheck}>
+            <AppField
+              label={strings.recordForm.doctor}
+              value={field.value}
+              onChangeText={(value) => {
+                field.onChange(value);
+                onFieldEdited?.('doctorName');
+              }}
+              placeholder={strings.recordForm.doctorPlaceholder}
+              helperText={doctorSuggestions?.join(' · ')}
+              testID="form-doctor"
+            />
+            {check('doctorName') ? <View style={styles.chipRow}>{check('doctorName')}</View> : null}
+          </View>
         )}
       />
 
@@ -134,12 +166,18 @@ export function RecordBasicsFields({
           control={control}
           name="facility"
           render={({ field }) => (
-            <AppField
-              label={strings.recordForm.facility}
-              value={field.value}
-              onChangeText={field.onChange}
-              testID="form-facility"
-            />
+            <View style={styles.fieldAndCheck}>
+              <AppField
+                label={strings.recordForm.facility}
+                value={field.value}
+                onChangeText={(value) => {
+                  field.onChange(value);
+                  onFieldEdited?.('facility');
+                }}
+                testID="form-facility"
+              />
+              {check('facility') ? <View style={styles.chipRow}>{check('facility')}</View> : null}
+            </View>
           )}
         />
       ) : null}
@@ -162,4 +200,8 @@ export function RecordBasicsFields({
 
 const styles = StyleSheet.create({
   root: { gap: spacing.md },
+  // Full width for the field; only the chip shrinks to its own size. Stretching the wrapper's
+  // children to `flex-start` collapsed Paper's text fields into tall, empty boxes (device QA).
+  fieldAndCheck: { gap: spacing.xs },
+  chipRow: { alignItems: 'flex-start' },
 });

@@ -103,8 +103,15 @@ approval. Never start the next phase unprompted.
 ## Phase 6 — Scan to fill (printed documents)
 
 - [ ] Tier 1 OCR adapter, staging/normalise, PDF pages, classifier
+      — **classifier and the engine-independent contract done** (ADR-062, ADR-063, 68 tests); the
+      `expo-ai-kit` adapter, the all-pages PDF renderer and the scan service are not started.
 - [ ] Lab + prescription parsers, formulary matcher
+      — **both parsers done** against a 72-analyte dictionary, tested in both engine shapes on
+      synthetic fixtures; the formulary matcher is not started.
 - [ ] Review form with Check chips and general banner
+      — **done** (T11): pinned original, banner, per-field chips that clear on edit or tap, a
+      collapsible recognised-text card, the save gate and the discard question. Android verified;
+      the iOS picker steps are owed to Ashu. See `docs/PHASE6-PROGRESS.md` for the device table.
 
 ## Phase 7 — Handwriting hardening
 

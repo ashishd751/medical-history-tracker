@@ -26,6 +26,7 @@ import { type AppError, appError } from '../../lib/errors';
 import { logger } from '../../lib/logger';
 import { err, ok, type Result } from '../../lib/result';
 import type { AppDatabase } from '../db';
+import { appSetting } from '../schema';
 import { rebuildSearchIndex, type SqlRunner } from '../searchIndex';
 import type { RepositoryDeps } from './deps';
 
@@ -34,6 +35,12 @@ const INSERT_CHUNK_ROWS = 200;
 
 /** What a 400 px JPEG thumbnail typically weighs; only used for the size estimate. */
 const THUMB_ESTIMATE_BYTES = 40_000;
+
+/** An `app_setting` value written **inside** the replace transaction (ADR-061). */
+export interface ReplaceMarker {
+  readonly key: string;
+  readonly value: string;
+}
 
 export interface BackupRepository {
   /** Every backed-up row, keyed by table name, using SQL column names. Deterministic order. */
@@ -46,8 +53,14 @@ export interface BackupRepository {
   footprint(): { readonly files: number; readonly bytes: number };
   /** Primary keys present on this phone, per table, for merge planning. */
   existingIds(): Record<string, Set<string>>;
-  /** Deletes everything and inserts `rows` in one transaction, then rebuilds the search index. */
-  replaceAll(rows: BackupRows): Result<Record<string, number>, AppError>;
+  /**
+   * Deletes everything and inserts `rows` in one transaction, then rebuilds the search index.
+   *
+   * `marker`, when given, is written in the same transaction: a restore's journal compares it with
+   * the journal's id afterwards, so "the rows are committed" and "the marker exists" cannot
+   * disagree after a kill (ADR-061).
+   */
+  replaceAll(rows: BackupRows, marker?: ReplaceMarker): Result<Record<string, number>, AppError>;
   /** Inserts the rows of a merge plan in one transaction, then rebuilds the search index. */
   mergeAll(rows: BackupRows): Result<Record<string, number>, AppError>;
 }
@@ -175,7 +188,7 @@ export function createBackupRepository(db: AppDatabase, _deps: RepositoryDeps): 
       return ids;
     },
 
-    replaceAll(rows) {
+    replaceAll(rows, marker) {
       try {
         const inserted = db.transaction((tx) => {
           // Children first: `person` cascades, so deleting it last keeps the intent obvious.
@@ -183,6 +196,15 @@ export function createBackupRepository(db: AppDatabase, _deps: RepositoryDeps): 
             tx.run(sql.raw(`DELETE FROM ${quote(table.name)}`));
           }
           const counts = insertAll(tx, rows);
+          // The restore marker rides the same commit as the rows (ADR-061): after a kill, "the
+          // archive's rows landed" and "this restore is complete" can never disagree.
+          if (marker) {
+            const value = JSON.stringify(marker.value);
+            tx.insert(appSetting)
+              .values({ key: marker.key, value })
+              .onConflictDoUpdate({ target: appSetting.key, set: { value } })
+              .run();
+          }
           // Inside the transaction: a rollback must not leave an index describing deleted rows.
           rebuildSearchIndex(tx);
           return counts;

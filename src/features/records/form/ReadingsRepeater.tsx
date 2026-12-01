@@ -17,11 +17,26 @@ import type { RecordFormValues } from '../recordFormSchema';
 
 export interface ReadingsRepeaterProps {
   control: Control<RecordFormValues>;
+  /** Whether a scanned row still needs a human look; tapping the chip confirms it (ADR-065). */
+  checks?: (index: number) => boolean;
+  onConfirmCheck?: (index: number) => void;
+  /** Called when the user edits a row, so its chip clears without waiting for a save. */
+  onRowEdited?: (index: number) => void;
 }
 
 /** Add/remove rows of lab readings, each with a text flag (High/Low/Normal). */
-export function ReadingsRepeater({ control }: ReadingsRepeaterProps) {
+export function ReadingsRepeater({
+  control,
+  checks,
+  onConfirmCheck,
+  onRowEdited,
+}: ReadingsRepeaterProps) {
   const { fields, append, remove } = useFieldArray({ control, name: 'readings' });
+
+  const edited = (index: number, change: (value: string) => void) => (value: string) => {
+    change(value);
+    onRowEdited?.(index);
+  };
 
   return (
     <View style={styles.root}>
@@ -31,6 +46,16 @@ export function ReadingsRepeater({ control }: ReadingsRepeaterProps) {
 
       {fields.map((field, index) => (
         <AppCard key={field.id} variant="quiet">
+          {checks?.(index) ? (
+            <View style={styles.chipRow}>
+              <AppChip
+                label={strings.scan.checkChip}
+                tone="check"
+                onPress={() => onConfirmCheck?.(index)}
+                testID={`check-reading-${index}`}
+              />
+            </View>
+          ) : null}
           <Controller
             control={control}
             name={`readings.${index}.name`}
@@ -38,7 +63,7 @@ export function ReadingsRepeater({ control }: ReadingsRepeaterProps) {
               <AppField
                 label={strings.recordForm.readingName}
                 value={input.value}
-                onChangeText={input.onChange}
+                onChangeText={edited(index, input.onChange)}
                 testID={`reading-name-${index}`}
               />
             )}
@@ -52,7 +77,7 @@ export function ReadingsRepeater({ control }: ReadingsRepeaterProps) {
                   <AppField
                     label={strings.recordForm.readingValue}
                     value={input.value}
-                    onChangeText={input.onChange}
+                    onChangeText={edited(index, input.onChange)}
                     testID={`reading-value-${index}`}
                   />
                 )}
@@ -66,7 +91,7 @@ export function ReadingsRepeater({ control }: ReadingsRepeaterProps) {
                   <AppField
                     label={strings.recordForm.readingUnit}
                     value={input.value}
-                    onChangeText={input.onChange}
+                    onChangeText={edited(index, input.onChange)}
                     testID={`reading-unit-${index}`}
                   />
                 )}
@@ -82,7 +107,7 @@ export function ReadingsRepeater({ control }: ReadingsRepeaterProps) {
                   <AppField
                     label={strings.recordForm.readingRefLow}
                     value={input.value}
-                    onChangeText={input.onChange}
+                    onChangeText={edited(index, input.onChange)}
                     keyboardType="decimal-pad"
                   />
                 )}
@@ -96,7 +121,7 @@ export function ReadingsRepeater({ control }: ReadingsRepeaterProps) {
                   <AppField
                     label={strings.recordForm.readingRefHigh}
                     value={input.value}
-                    onChangeText={input.onChange}
+                    onChangeText={edited(index, input.onChange)}
                     keyboardType="decimal-pad"
                   />
                 )}
@@ -148,4 +173,5 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: spacing.sm },
   half: { flex: 1 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  chipRow: { alignItems: 'flex-start' },
 });

@@ -52,6 +52,8 @@ export interface RestoreServiceDeps {
 export interface InspectedBackup {
   /** Staging folder with the extracted archive; consumed by `applyRestore` or `discardRestore`. */
   readonly stagingRelPath: string;
+  /** The id in the staging folder's name; the restore journal and marker are keyed by it (ADR-061). */
+  readonly restoreId: string;
   readonly archiveUri: string;
   readonly manifest: BackupManifest;
   readonly summary: BackupSummary;
@@ -113,7 +115,8 @@ export async function inspectBackup(
   request: { readonly archiveUri: string; readonly passphrase?: string },
 ): Promise<Result<InspectedBackup, AppError>> {
   const newId = deps.newId ?? uuidv7;
-  const stagingRelPath = `staging/restore-${newId()}`;
+  const restoreId = newId();
+  const stagingRelPath = `staging/restore-${restoreId}`;
   const stagingUri = deps.files.toUri(stagingRelPath);
 
   const fail = async (error: AppError): Promise<Result<InspectedBackup, AppError>> => {
@@ -219,6 +222,7 @@ export async function inspectBackup(
 
     return ok({
       stagingRelPath,
+      restoreId,
       archiveUri: request.archiveUri,
       manifest: manifest.value,
       summary,

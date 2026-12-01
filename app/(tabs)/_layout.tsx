@@ -37,6 +37,13 @@ export default function TabsLayout() {
             setAddOpen(false);
             router.push('/record/new');
           }}
+          onUpload={({ source, kind }) => {
+            setAddOpen(false);
+            router.push({
+              pathname: '/scan',
+              params: { source, kind: kind ?? 'auto' },
+            });
+          }}
         />
       </AppSheet>
     </>

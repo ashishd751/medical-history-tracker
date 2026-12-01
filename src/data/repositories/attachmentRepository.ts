@@ -27,6 +27,13 @@ export interface AttachmentInput {
   readonly thumbRelPath: string | null;
   readonly bytes: number;
   readonly sha256: string;
+  /**
+   * What the on-device reader saw in this file (Phase 6), capped by `capOcrText`.
+   *
+   * Optional so every caller that predates scanning keeps compiling; `null` means "not read",
+   * which is different from "read and empty", and the column is nullable for the same reason.
+   */
+  readonly ocrText?: string | null;
 }
 
 /** The transaction handle Drizzle hands to a synchronous transaction callback. */
@@ -53,6 +60,7 @@ export function insertAttachments(
         thumbRelPath: input.thumbRelPath,
         bytes: input.bytes,
         sha256: input.sha256,
+        ocrText: input.ocrText ?? null,
         createdAt: now,
       })
       .run();

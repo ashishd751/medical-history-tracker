@@ -161,9 +161,51 @@ export const strings = {
   addSheet: {
     title: 'Add',
     uploadTitle: 'Upload a report or prescription',
-    uploadHint: 'Scanning arrives in a later step and needs no internet.',
+    uploadHint:
+      'Reads a photo or a PDF on this device. Nothing is uploaded. The first time on Android, the text reader may need the internet once to install its language model.',
     manualTitle: 'Fill in manually',
     manualHint: 'Type the details yourself.',
+  },
+  scan: {
+    title: 'Reading your document',
+    preparing: 'Getting the text reader ready…',
+    preparingAndroid:
+      'Getting the text reader ready. The first time, this needs the internet once to install a language model.',
+    renderingPage: (page: number) => `Preparing page ${page}…`,
+    readingPage: (page: number, total: number) => `Reading page ${page} of ${total}…`,
+    parsing: 'Picking out the details…',
+    cancel: 'Cancel',
+    noText: 'No readable text was found in that document. Try a sharper photo.',
+    tooManyPages: (max: number) =>
+      `That document has more than ${max} pages. Try one page at a time.`,
+    modelMissing:
+      'The text reader is not installed yet. Connect to the internet once to finish installing it, then try again.',
+    unreadable: 'That file could not be read. Try another photo or a PDF.',
+    engineFailed: 'The document could not be read on this device.',
+    banner: 'Filled from your scan. Please check the details against the original before saving.',
+    checkChip: 'Check',
+    viewOriginal: 'View original',
+    recognisedText: 'Recognised text',
+    couldNotRead: 'Could not read this',
+    saveGateTitle: 'Some details still need a check',
+    saveGateBody: (count: number) =>
+      `${count} ${count === 1 ? 'field is' : 'fields are'} still marked Check. Review them, or save anyway?`,
+    review: 'Review',
+    saveAnyway: 'Save anyway',
+    discardTitle: 'Discard this scan?',
+    discardBody: 'The scan and anything filled in from it will be removed.',
+    discard: 'Discard',
+    keepEditing: 'Keep reviewing',
+    attachAndFill: 'Attach the file and fill in manually',
+    kindTitle: 'What is this?',
+    kindLab: 'Lab report',
+    kindPrescription: 'Prescription',
+    kindOther: 'Something else',
+    /** Sends `null` to the scan service, which then lets the classifier decide. */
+    kindAuto: 'Not sure',
+    patientLabel: 'Patient name',
+    hideRecognisedText: 'Hide recognised text',
+    draftFailed: 'The document was read, but the result could not be kept. Please try again.',
   },
   records: {
     title: 'Records',
@@ -512,6 +554,11 @@ export const strings = {
     backupPassphrase: 'That password does not open this backup. Nothing was changed.',
     storageFull: 'There is not enough free space. Free up some space and try again.',
     exportFailed: 'The PDF could not be created. Please try again.',
+    recognitionFailed: 'The document could not be read. Please try again.',
+    recognitionNoText: 'No readable text was found in that document.',
+    recognitionUnavailable:
+      'The text reader is not ready on this device yet. Connect to the internet once, then try again.',
+    tooManyPages: 'That document has more pages than this app reads at once.',
   },
 } as const;
 

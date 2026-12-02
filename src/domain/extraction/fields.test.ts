@@ -139,6 +139,24 @@ describe('pendingCheckKeys', () => {
     ).toEqual([]);
   });
 
+  it('names every pre-filled value when the page is handwriting (D4, ADR-074)', () => {
+    const keys = pendingCheckKeys(result, { everyValue: true });
+
+    // The confident date and the confident frequency are chipped too, and the medicine's own row
+    // key stands for the strength, form, dose and duration that have no field of their own.
+    expect(keys).toEqual([
+      'date',
+      'patientName',
+      'medication.0.name',
+      'medication.0.frequency',
+      'medication.0',
+      'reading.0',
+    ]);
+    // A field the gate rejected stays absent — and stays blank on the form, which is D4's other half.
+    expect(keys).not.toContain('facility');
+    expect(keys).not.toContain('doctorName');
+  });
+
   it('counts a doubtful vital, and ignores a confident one (ADR-070)', () => {
     const keys = pendingCheckKeys({
       ...result,

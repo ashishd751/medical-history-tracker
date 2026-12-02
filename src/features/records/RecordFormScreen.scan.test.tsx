@@ -4,6 +4,7 @@ import { BackHandler } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { AppRepositories, PersonRow } from '@/data';
+import type { ExtractionResult } from '@/domain';
 import { SessionProvider, type SessionState } from '@/lib/session';
 import { AppThemeProvider, strings } from '@/ui';
 
@@ -23,7 +24,7 @@ jest.mock('@/ui', () => {
 });
 
 const mockDraft = { value: syntheticScanDraft() as string | null };
-const mockSaveRecordDraft = jest.fn(() => ({ ok: true as const }));
+const mockSaveRecordDraft = jest.fn((_raw: string) => ({ ok: true as const }));
 const mockClearRecordDraft = jest.fn(() => ({ ok: true as const }));
 
 /** The fields these tests inspect; the real input is wider. */
@@ -385,6 +386,131 @@ function withoutScanKeys(raw: string): string {
   for (const row of draft.values.readings) delete row.scanKey;
   return JSON.stringify(draft);
 }
+
+/** A page the detector (or the user's switch) calls handwritten. */
+function handwrittenExtraction(overrides: Partial<ExtractionResult> = {}): ExtractionResult {
+  return syntheticExtraction({
+    handwriting: { likely: true, score: 0.9, reasons: ['dictionary'] },
+    ...overrides,
+  });
+}
+
+/** Presses every Check chip the handwriting policy puts on the synthetic document. */
+async function confirmEveryValue() {
+  for (const testID of [
+    'scan-row-patient-check',
+    'scan-row-date-check',
+    'scan-row-doctor-check',
+    'scan-row-blood-check',
+    'check-medication-0',
+    'check-reading-0',
+    'check-reading-1',
+  ]) {
+    if (screen.queryByTestId(testID)) await press(testID);
+  }
+}
+
+/** Flips the Handwritten switch, which reports through `onValueChange`, not a press. */
+async function setHandwritingSwitch(value: boolean) {
+  await act(async () => {
+    fireEvent(screen.getByTestId('scan-handwriting-toggle'), 'valueChange', value);
+  });
+}
+
+describe('RecordFormScreen with a handwritten page', () => {
+  it('shows the strong warning and chips every value, even the ones the engine was sure of', async () => {
+    mockDraft.value = syntheticScanDraft(handwrittenExtraction());
+    await renderForm();
+
+    expect(screen.getByTestId('scan-handwriting-banner')).toBeOnTheScreen();
+    expect(screen.getByText(strings.scan.handwritingTitleReport)).toBeOnTheScreen();
+
+    // D4: no value is confident on a handwritten page. The date, the doctor, the blood group and the
+    // confidently read hemoglobin all carry a chip that a printed page would not have.
+    for (const testID of [
+      'scan-row-date-check',
+      'scan-row-doctor-check',
+      'scan-row-blood-check',
+      'check-reading-0',
+    ]) {
+      expect(screen.getByTestId(testID)).toBeOnTheScreen();
+    }
+  });
+
+  it('gates a save on the warning alone once every chip is confirmed (D5)', async () => {
+    mockDraft.value = syntheticScanDraft(handwrittenExtraction());
+    await renderForm();
+
+    await confirmEveryValue();
+    await press('save-record');
+
+    // Every chip is gone, so the only thing left to gate on is the unacknowledged warning.
+    expect(screen.getByText(strings.scan.saveGateHandwritingTitle)).toBeOnTheScreen();
+    expect(mockCreate).not.toHaveBeenCalled();
+
+    // Review closes it, and the acknowledgement is what lets the save through.
+    await pressText(strings.scan.review);
+    await press('scan-handwriting-acknowledge');
+    expect(screen.queryByTestId('scan-handwriting-banner')).toBeNull();
+
+    await press('save-record');
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the chips when the switch is turned off, so nothing is laundered (D2)', async () => {
+    mockDraft.value = syntheticScanDraft(handwrittenExtraction(), { acknowledged: true });
+    await renderForm();
+
+    // Acknowledged, so the warning is gone; the chips are what is left.
+    expect(screen.queryByTestId('scan-handwriting-banner')).toBeNull();
+    expect(screen.getByTestId('scan-row-doctor-check')).toBeOnTheScreen();
+
+    await setHandwritingSwitch(false);
+
+    expect(screen.queryByTestId('scan-handwriting-banner')).toBeNull();
+    expect(screen.getByTestId('scan-row-doctor-check')).toBeOnTheScreen();
+
+    await press('save-record');
+    // Back to the ordinary chip gate, still blocking.
+    expect(screen.getByText(strings.scan.saveGateTitle)).toBeOnTheScreen();
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('turns the warning on for a printed page and chips everything, then back off', async () => {
+    await renderForm();
+    // The synthetic printed page: no strong warning, and the confident fields are unchipped.
+    expect(screen.queryByTestId('scan-handwriting-banner')).toBeNull();
+    expect(screen.queryByTestId('scan-row-doctor-check')).toBeNull();
+
+    await setHandwritingSwitch(true);
+
+    expect(screen.getByTestId('scan-handwriting-banner')).toBeOnTheScreen();
+    expect(screen.getByTestId('scan-row-doctor-check')).toBeOnTheScreen();
+    expect(screen.getByTestId('check-reading-0')).toBeOnTheScreen();
+
+    await setHandwritingSwitch(false);
+    expect(screen.queryByTestId('scan-handwriting-banner')).toBeNull();
+    // The chips stay: the reader said printed, but the user's earlier claim still has to be honoured.
+    expect(screen.getByTestId('scan-row-doctor-check')).toBeOnTheScreen();
+  });
+
+  it('saves the switch and the acknowledgement into the draft, so a kill keeps them', async () => {
+    mockDraft.value = syntheticScanDraft(handwrittenExtraction());
+    await renderForm();
+
+    await press('scan-handwriting-acknowledge');
+
+    // The draft is written on a 400 ms debounce; the last write is the one a relaunch would restore.
+    await waitFor(() => expect(mockSaveRecordDraft).toHaveBeenCalled(), { timeout: 2000 });
+    const raw = mockSaveRecordDraft.mock.calls.at(-1)?.[0];
+    expect(typeof raw).toBe('string');
+    const saved = JSON.parse(String(raw)) as {
+      scan?: { handwritingOverride: boolean | null; handwritingAcknowledged: boolean };
+    };
+    expect(saved.scan?.handwritingAcknowledged).toBe(true);
+    expect(saved.scan?.handwritingOverride).toBeNull();
+  });
+});
 
 describe('RecordFormScreen after deleting a scanned row', () => {
   it('drops the deleted row’s chip from the gate instead of counting a field nobody can see', async () => {

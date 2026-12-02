@@ -16,6 +16,7 @@ export { AppReminderCard, type AppReminderCardProps } from './AppReminderCard';
 export { AppScreen, type AppScreenProps } from './AppScreen';
 export { AppSectionHeader, type AppSectionHeaderProps } from './AppSectionHeader';
 export { AppSheet, type AppSheetProps } from './AppSheet';
+export { AppSwitch, type AppSwitchProps } from './AppSwitch';
 export { AppTagInput, type AppTagInputProps } from './AppTagInput';
 export { AppText, type AppTextProps } from './AppText';
 export { AppThumbnail, type AppThumbnailProps } from './AppThumbnail';

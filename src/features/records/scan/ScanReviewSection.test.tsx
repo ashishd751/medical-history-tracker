@@ -20,6 +20,8 @@ async function renderSection(
   overrides: Partial<React.ComponentProps<typeof ScanReviewSection>> = {},
 ) {
   const onConfirm = jest.fn();
+  const onToggleHandwriting = jest.fn();
+  const onAcknowledgeHandwriting = jest.fn();
   await render(
     <SafeAreaProvider
       initialMetrics={{
@@ -33,12 +35,16 @@ async function renderSection(
           previewUri="file:///docs/preview.jpg"
           pending={['patientName']}
           onConfirm={onConfirm}
+          handwriting={false}
+          handwritingAcknowledged={false}
+          onToggleHandwriting={onToggleHandwriting}
+          onAcknowledgeHandwriting={onAcknowledgeHandwriting}
           {...overrides}
         />
       </AppThemeProvider>
     </SafeAreaProvider>,
   );
-  return { onConfirm };
+  return { onConfirm, onToggleHandwriting, onAcknowledgeHandwriting };
 }
 
 describe('ScanReviewSection', () => {
@@ -129,5 +135,57 @@ describe('ScanReviewSection', () => {
     } finally {
       jest.restoreAllMocks();
     }
+  });
+
+  it('shows the strong handwriting warning, and only the button removes it', async () => {
+    const { onAcknowledgeHandwriting } = await renderSection({
+      extraction: syntheticExtraction({ kind: 'prescription' }),
+      handwriting: true,
+    });
+
+    const banner = screen.getByTestId('scan-handwriting-banner');
+    expect(banner).toBeOnTheScreen();
+    // The words the handoff asks for, verbatim (HW-4).
+    expect(screen.getByText(strings.scan.handwritingTitlePrescription)).toBeOnTheScreen();
+    expect(screen.getByText(strings.scan.handwritingBodyPrescription)).toBeOnTheScreen();
+    // "View original" is part of the warning: comparing with the page is the whole point.
+    expect(screen.getByTestId('scan-handwriting-view-original')).toBeOnTheScreen();
+
+    fireEvent.press(screen.getByTestId('scan-handwriting-acknowledge'));
+    expect(onAcknowledgeHandwriting).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears the warning once it has been acknowledged, and not before', async () => {
+    await renderSection({ handwriting: true, handwritingAcknowledged: true });
+    expect(screen.queryByTestId('scan-handwriting-banner')).toBeNull();
+    // The general banner stays: the page still needs comparing with the original (Phase 6).
+    expect(screen.getByText(strings.scan.banner)).toBeOnTheScreen();
+  });
+
+  it('shows no strong warning for a page read as printed', async () => {
+    await renderSection({ handwriting: false });
+
+    expect(screen.queryByTestId('scan-handwriting-banner')).toBeNull();
+    // The switch is still there, off, so the user can disagree with the reader.
+    expect(screen.getByTestId('scan-handwriting-toggle').props.accessibilityState.checked).toBe(
+      false,
+    );
+  });
+
+  it('reports both directions of the switch, so it is authoritative (D2)', async () => {
+    const { onToggleHandwriting } = await renderSection({ handwriting: true });
+    expect(screen.getByTestId('scan-handwriting-toggle').props.accessibilityState.checked).toBe(
+      true,
+    );
+
+    fireEvent(screen.getByTestId('scan-handwriting-toggle'), 'valueChange', false);
+    expect(onToggleHandwriting).toHaveBeenCalledWith(false);
+  });
+
+  it('opens the original from the warning, pinned and zoomable', async () => {
+    await renderSection({ handwriting: true });
+
+    fireEvent.press(screen.getByTestId('scan-handwriting-view-original'));
+    await waitFor(() => expect(screen.getByTestId('scan-original-sheet')).toBeOnTheScreen());
   });
 });

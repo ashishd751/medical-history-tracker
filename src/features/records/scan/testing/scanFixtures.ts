@@ -90,7 +90,10 @@ export function syntheticReadings(...confidences: number[]): ExtractionResult['r
 }
 
 /** A record draft as `/scan` writes it, ready for `parseDraft`. */
-export function syntheticScanDraft(extraction: ExtractionResult = syntheticExtraction()): string {
+export function syntheticScanDraft(
+  extraction: ExtractionResult = syntheticExtraction(),
+  handwriting: { readonly override?: boolean | null; readonly acknowledged?: boolean } = {},
+): string {
   const draftId = SYNTHETIC_DRAFT_ID;
   return JSON.stringify({
     recordId: null,
@@ -112,6 +115,9 @@ export function syntheticScanDraft(extraction: ExtractionResult = syntheticExtra
       extraction,
       previewRelPath: `staging/${draftId}/${SYNTHETIC_STAGED_ID}.jpg`,
       stagedId: SYNTHETIC_STAGED_ID,
+      // The user's own verdict, absent from a draft written before it existed (ADR-074).
+      handwritingOverride: handwriting.override ?? null,
+      handwritingAcknowledged: handwriting.acknowledged ?? false,
     },
   });
 }

@@ -184,6 +184,28 @@ export const strings = {
     unreadable: 'That file could not be read. Try another photo or a PDF.',
     engineFailed: 'The document could not be read on this device.',
     banner: 'Filled from your scan. Please check the details against the original before saving.',
+    /**
+     * The strong handwriting warning (HW-4, ADR-074). It never dismisses itself: the only way out is
+     * the "I've checked everything" action below, because a swipe-away warning is one the user never
+     * read.
+     */
+    handwritingTitlePrescription: 'Handwritten prescription detected',
+    handwritingTitleReport: 'Handwritten report detected',
+    handwritingBodyPrescription:
+      'Handwriting is hard to read automatically, so medicine names, doses and timings may be wrong. Please compare each one with the original image before saving.',
+    handwritingBodyReport:
+      'Handwriting is hard to read automatically, so values and names may be wrong. Please compare each one with the original image before saving.',
+    handwritingBodyOther:
+      'Handwriting is hard to read automatically, so what was filled in may be wrong. Please compare it with the original image before saving.',
+    handwritingAcknowledge: "I've checked everything",
+    handwritingToggle: 'Handwritten',
+    handwritingToggleHintOn: 'Every value is marked Check until you confirm it.',
+    handwritingToggleHintOff: 'This page is read as printed text.',
+    saveGateHandwritingTitle: 'This page looks handwritten',
+    saveGateHandwritingBody: (count: number) =>
+      count === 0
+        ? 'You have not marked the handwriting as checked. Please compare the form with the original, or save anyway?'
+        : `${count} ${count === 1 ? 'field is' : 'fields are'} still marked Check on a page that looks handwritten. Review them, or save anyway?`,
     checkChip: 'Check',
     viewOriginal: 'View original',
     recognisedText: 'Recognised text',

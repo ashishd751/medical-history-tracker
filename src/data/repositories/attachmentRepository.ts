@@ -34,6 +34,14 @@ export interface AttachmentInput {
    * which is different from "read and empty", and the column is nullable for the same reason.
    */
   readonly ocrText?: string | null;
+  /**
+   * Whether the reader judged the file handwritten (ADR-074).
+   *
+   * `null`/absent means "not scanned, or scanned before the verdict existed", which is different from
+   * `false` ("read, and it looked printed"). The review screen's toggle is authoritative while the
+   * user is looking; this column records what was decided when the record was saved.
+   */
+  readonly handwritingLikely?: boolean | null;
 }
 
 /** The transaction handle Drizzle hands to a synchronous transaction callback. */
@@ -61,6 +69,7 @@ export function insertAttachments(
         bytes: input.bytes,
         sha256: input.sha256,
         ocrText: input.ocrText ?? null,
+        handwritingLikely: input.handwritingLikely ?? null,
         createdAt: now,
       })
       .run();

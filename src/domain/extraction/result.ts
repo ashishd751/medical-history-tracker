@@ -78,6 +78,16 @@ export const extractionResultSchema = z.object({
     }),
   ),
   rxText: z.string().nullable().optional(),
+  // `.default(null)` keeps a draft or archive written before the verdict existed parseable: the
+  // review screen then trusts the user's toggle alone (ADR-074).
+  handwriting: z
+    .object({
+      likely: z.boolean(),
+      score: z.number().min(0).max(1),
+      reasons: z.array(z.string()),
+    })
+    .nullable()
+    .default(null),
   text: z.string(),
 });
 

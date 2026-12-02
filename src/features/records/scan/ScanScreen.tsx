@@ -116,6 +116,10 @@ export function ScanScreen({ source, kind }: ScanScreenProps) {
                   extraction: outcome.extraction,
                   previewRelPath: previewRelPathFor(first),
                   stagedId: first.id,
+                  // The detector's verdict is in the extraction; the user has not touched the switch
+                  // and has not acknowledged anything yet (ADR-074).
+                  handwritingOverride: null,
+                  handwritingAcknowledged: false,
                 }
               : null,
           });

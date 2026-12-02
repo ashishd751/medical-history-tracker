@@ -18,6 +18,7 @@
  */
 import type { FileStore } from '@/data';
 import {
+  assessHandwriting,
   capOcrText,
   classifyDocument,
   type ExtractionKind,
@@ -266,9 +267,22 @@ export async function scanDocument(deps: ScanDeps, request: ScanRequest): Promis
   // row written on save uses this, not the placeholder role the picker was asked for (ADR-065).
   const role = roleFor(kind);
 
+  // Is this handwriting? (ADR-074) The detector reads the same engine-independent lines the parsers
+  // did, so both platforms get one rule, and the verdict travels with the extraction into the draft
+  // and from there into `attachment.handwriting_likely` on save.
+  const assessment = assessHandwriting({ lines, engine: deps.engine.engine, kind });
+
   return {
     status: 'scanned',
-    extraction: { ...parsed, kind },
+    extraction: {
+      ...parsed,
+      kind,
+      handwriting: {
+        likely: assessment.likely,
+        score: assessment.score,
+        reasons: [...assessment.reasons],
+      },
+    },
     kind,
     previewUri,
     staged: staged.map((attachment) => ({ ...attachment, role })),

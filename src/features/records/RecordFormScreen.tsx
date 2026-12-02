@@ -9,6 +9,7 @@ import { attachmentPathsOf, getFileStore, requireRepositories } from '@/data';
 import {
   type BloodType,
   capOcrText,
+  effectiveHandwriting,
   FACILITY_KINDS,
   MAX_ATTACHMENTS_PER_RECORD,
   pendingCheckKeys,
@@ -171,7 +172,9 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
   const [busy, setBusy] = useState(false);
 
   // Scan review state (ADR-065). `scan` is fixed for the life of this screen: it is what the
-  // document said, and editing the form does not change that — it only clears chips.
+  // document said, and editing the form does not change that — it only clears chips. The user's
+  // handwriting verdict is carried with it in the draft (ADR-074) and is authoritative over the
+  // detector's `likely`, which is what `effectiveHandwriting` applies.
   const scan = bootstrap.scan;
   const initialPending = useMemo(() => (scan ? pendingCheckKeys(scan.extraction) : []), [scan]);
   /** Keys the user tapped Check on, or edited. Cleared chips never come back. */
@@ -243,6 +246,17 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
   const confirmKeys = (keys: readonly string[]) => {
     setConfirmed((current) => [...current, ...keys.filter((key) => !current.includes(key))]);
   };
+
+  /**
+   * Is this document treated as handwritten right now? (ADR-074)
+   *
+   * The user's switch wins over the detector, and the switch lives in the draft, so a restored draft
+   * answers the same way it did before the kill. With no scan at all there is nothing to warn about.
+   */
+  const handwritingOn = effectiveHandwriting(
+    scan?.extraction.handwriting?.likely,
+    scan?.handwritingOverride ?? null,
+  );
 
   /**
    * A Check chip belongs to its row, not to a position (ADR-066).
@@ -450,11 +464,17 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
       const input = {
         ...toRecordInput(formValues, unitSystem, provenance),
         doctorId,
-        // The scanned file keeps what the engine read, so the original can be checked later
-        // without running OCR again (ADR-062).
         attachments: moved.inputs.map((attachment) =>
           scan && attachment.id === scan.stagedId
-            ? { ...attachment, ocrText: capOcrText(scan.extraction.text) }
+            ? {
+                ...attachment,
+                // The scanned file keeps what the engine read, so the original can be checked later
+                // without running OCR again (ADR-062).
+                ocrText: capOcrText(scan.extraction.text),
+                // …and what the reader (or the user, through the switch) decided about handwriting
+                // (ADR-074), so the record can say later that it came from a handwritten page.
+                handwritingLikely: handwritingOn,
+              }
             : attachment,
         ),
       };

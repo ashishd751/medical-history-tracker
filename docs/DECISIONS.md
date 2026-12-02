@@ -1982,3 +1982,56 @@ section, 1 for the birth weight, 9 across Home and Profile including the stop di
 editing the record. A "Resume" action and a medication history on Profile are Phase 8 work.
 
 Layout was re-checked at 360 dp and at font scale 1.3 in both themes.
+
+## ADR-074 The handwriting verdict travels with the extraction, and the user's switch outranks it
+
+ADR-071 built a detector and measured it; nothing called it. This is the decision that put it on the
+path a person actually walks: **read → review → save**.
+
+**1. The pipeline records the verdict once.** `scanService` calls
+`assessHandwriting({ lines, engine, kind })` after the parsers have run, on the same engine-independent
+line list, and stores the result on `ExtractionResult.handwriting`
+(`{ likely, score, reasons }`). Doing it in the service rather than in the screen is what makes the
+verdict engine-agnostic, testable without a device, and available to the draft, the review card, the
+save gate and the attachment row from one source. The **full signal table is deliberately not
+persisted**: `likely` is what the UI needs, `score` and `reasons` answer "why did it say that" six
+months later, and per-page geometry would bloat every draft and backup.
+
+**2. It is stored in three places, on purpose.**
+`ExtractionResult.handwriting` → the review draft (`app_setting`, so it survives a kill, ADR-022) →
+`attachment.handwriting_likely` on save, next to `ocr_text` (ADR-062). The column already existed and
+backups already carried it, but nothing wrote it; now a saved record can still say, later, that its
+source page was handwritten. `null` means "not read / read before this existed" and is different from
+`false` ("read, and it looked printed"), which is why the column stays nullable and the Zod field
+defaults to `null` — an older draft or archive parses and simply carries no verdict.
+
+**3. The user's switch is authoritative, in both directions.** `effectiveHandwriting(detected,
+override)` is the single rule: `override ?? detected ?? false`, with the override itself persisted in
+the draft (`handwritingOverride`, `null` until the user touches it). Two directions matter:
+
+- **On** for a printed page: the user gets the banner, every value chipped and the gate. Good — they
+  may be looking at a page the detector got wrong.
+- **Off** for a flagged page: the strong banner goes, **but every Check chip that is still unconfirmed
+  stays and the gate still counts it.** Turning a warning off must never launder an unconfirmed value;
+  that is the whole reason the chips are a separate piece of state from the banner.
+
+**4. The Android false-positive rate is accepted, not fixed.** Measured (ADR-071): iOS flags 9/9
+handwritten with 0/9 printed false positives, Android (ML Kit) 8/9 and 3/9. So on Android about one
+printed prescription in three will wear the strong banner. The owner's answer was explicit: **accept
+the over-warning** — the safe direction is to warn, and the switch flips it off in one tap. No
+per-platform tuning of the fallback was added, because a threshold that suppressed Android's false
+positives would also suppress the ninth handwritten sample Android already misses.
+
+**5. Consequences.**
+
+- The banner and the gate read the verdict; they do not re-run the detector, so they cannot disagree
+  with what the review card shows.
+- A record saved with "Save anyway" keeps `handwriting_likely = true` and leaves `reviewed_at` null on
+  every value the user did not confirm, which is what makes the detail screen's tag honest.
+- Batch fixtures and the developer harness are unaffected: the verdict is an addition to the contract,
+  not a change to any parser.
+
+Measured/targeted by: two `scanService` cases (printed page cleared, guessed page flagged), one case
+proving the prescription fallback is kind-specific on identical lines, three `result.test.ts` cases
+(field default, verdict round-trip, an impossible score refused), one `attachment.test.ts` case for the
+three column states, and one `effectiveHandwriting` case for the override policy.

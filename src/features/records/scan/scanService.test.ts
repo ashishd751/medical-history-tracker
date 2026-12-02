@@ -139,6 +139,59 @@ describe('scanDocument', () => {
     expect(test.imports[0]?.role).toBe('prescription');
   });
 
+  it('records that a printed page is not handwritten', async () => {
+    const test = harness();
+    const outcome = await scanDocument(test.deps, { ...request, kind: 'lab_report' });
+
+    expect(outcome.status).toBe('scanned');
+    if (outcome.status !== 'scanned') return;
+    // A real printed report is mostly words the app knows, so the hit rate clears the bar (ADR-071).
+    expect(outcome.extraction.handwriting).toMatchObject({ likely: false });
+    expect(outcome.extraction.handwriting?.reasons).not.toContain('dictionary');
+  });
+
+  it('records that a page of engine guesses is handwritten (ADR-074)', async () => {
+    // What a handwriting engine actually returns for cursive: tokens, not words.
+    const test = harness({ pages: [['Sxq vbn zzp qwrt mko', 'Tzll brm ffe jjk wwq']] });
+    const outcome = await scanDocument(test.deps, { ...request, kind: 'lab_report' });
+
+    expect(outcome.status).toBe('scanned');
+    if (outcome.status !== 'scanned') return;
+    expect(outcome.extraction.handwriting?.likely).toBe(true);
+    expect(outcome.extraction.handwriting?.reasons).toContain('dictionary');
+    expect(outcome.extraction.handwriting?.score).toBeGreaterThanOrEqual(0.5);
+
+    // The verdict replaces whatever the parsers left behind, so a garbled prescription keeps it too.
+    const script = harness({ pages: [['Sxq vbn zzp qwrt mko', 'Tzll brm ffe jjk wwq']] });
+    const prescription = await scanDocument(script.deps, { ...request, kind: 'prescription' });
+    expect(prescription.status).toBe('scanned');
+    if (prescription.status !== 'scanned') return;
+    expect(prescription.extraction.handwriting?.likely).toBe(true);
+  });
+
+  it('falls back on a prescription that reads only partly, and clears the same page as a report', async () => {
+    // 2 known words out of 10: past the dictionary bar (0.15) but under the "reads cleanly" bar
+    // (0.30), which is exactly the band the prescription fallback exists for (ADR-071).
+    const mixed = [['Metformin sxq vbn zzp qwrt', 'Platelets mko tzll brm ffe']];
+
+    const asReport = await scanDocument(harness({ pages: mixed }).deps, {
+      ...request,
+      kind: 'lab_report',
+    });
+    expect(asReport.status).toBe('scanned');
+    if (asReport.status !== 'scanned') return;
+    expect(asReport.extraction.handwriting?.likely).toBe(false);
+
+    const asPrescription = await scanDocument(harness({ pages: mixed }).deps, {
+      ...request,
+      kind: 'prescription',
+    });
+    expect(asPrescription.status).toBe('scanned');
+    if (asPrescription.status !== 'scanned') return;
+    expect(asPrescription.extraction.handwriting?.likely).toBe(true);
+    expect(asPrescription.extraction.handwriting?.reasons).toEqual(['prescription-fallback']);
+  });
+
   it('reads every page of a PDF in order', async () => {
     const test = harness({
       mime: 'application/pdf',

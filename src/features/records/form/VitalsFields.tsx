@@ -101,6 +101,25 @@ export function VitalsFields({ control, unitSystem }: VitalsFieldsProps) {
           />
         </View>
       </View>
+      <View style={styles.row}>
+        <View style={styles.half}>
+          <Controller
+            control={control}
+            name="pulse"
+            render={({ field: input, fieldState }) => (
+              <AppField
+                label={`${strings.onboarding.pulse} (${strings.units.bpm})`}
+                value={input.value}
+                onChangeText={input.onChange}
+                keyboardType="numeric"
+                error={fieldState.error !== undefined}
+                helperText={fieldState.error?.message}
+                testID="vital-pulse"
+              />
+            )}
+          />
+        </View>
+      </View>
     </View>
   );
 }

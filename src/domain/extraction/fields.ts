@@ -65,6 +65,17 @@ export function pendingCheckKeys(result: ExtractionResult): string[] {
   add('facility', result.facility);
   add('bloodType', result.bloodType);
 
+  // Vitals live in the record form's own fields, not in a repeater, so their keys are header-like:
+  // they belong to no row and always survive (ADR-070).
+  const vitals = result.vitals;
+  if (vitals) {
+    add('vital.weight', vitals.weightKg);
+    add('vital.height', vitals.heightCm);
+    add('vital.systolic', vitals.systolic);
+    add('vital.diastolic', vitals.diastolic);
+    add('vital.pulse', vitals.pulse);
+  }
+
   result.medications.forEach((medication, index) => {
     add(`${rowScanKey('medication', index)}.name`, medication.name);
     add(`${rowScanKey('medication', index)}.frequency`, medication.frequency);

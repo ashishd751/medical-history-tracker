@@ -107,6 +107,7 @@ export function createRecordFormSchema(unitSystem: UnitSystem) {
     ),
     systolic: numberText({ min: 50, max: 300 }, 'Use 50–300'),
     diastolic: numberText({ min: 20, max: 200 }, 'Use 20–200'),
+    pulse: numberText({ min: 20, max: 250 }, 'Use 20–250'),
   });
 }
 
@@ -130,4 +131,5 @@ export const EMPTY_RECORD_FORM: RecordFormValues = {
   weight: '',
   systolic: '',
   diastolic: '',
+  pulse: '',
 };

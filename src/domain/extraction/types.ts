@@ -10,6 +10,7 @@
  * pre-fills with the amber chip, and a field below the gate is simply **absent** — blank beats
  * wrong.
  */
+import type { DrugCandidate as DrugNameCandidate } from '../formulary/matcher';
 import type { BloodType, ReadingFlag } from '../vocabulary';
 
 export const OCR_ENGINE_IDS = ['apple-vision', 'ml-kit', 'unknown'] as const;
@@ -67,6 +68,13 @@ export interface ExtractedReading {
 /** One prescribed drug. Partial by design: a missing piece stays null rather than guessed. */
 export interface ExtractedMedication {
   readonly name: ExtractedField<string>;
+  /**
+   * Up to three formulary names the matcher would accept for what was read (ADR-069).
+   *
+   * Present even when the name was auto-corrected, so the review screen can offer "As read: …" and
+   * the other candidates; empty when the formulary has nothing close, which is not an error.
+   */
+  readonly nameCandidates: readonly DrugNameCandidate[];
   /** `500 mg`, as printed. */
   readonly strength: string | null;
   /** `tablet`, `capsule`, `syrup`, … in words. */
@@ -80,6 +88,15 @@ export interface ExtractedMedication {
   readonly raw: string;
 }
 
+/** Vitals a document states in its header (ADR-070). Every value is optional by nature. */
+export interface ExtractedVitals {
+  readonly weightKg: ExtractedField<number> | null;
+  readonly heightCm: ExtractedField<number> | null;
+  readonly systolic: ExtractedField<number> | null;
+  readonly diastolic: ExtractedField<number> | null;
+  readonly pulse: ExtractedField<number> | null;
+}
+
 /** The whole extraction: what the form is seeded with, and what the save gate counts. */
 export interface ExtractionResult {
   readonly kind: ExtractionKind;
@@ -90,8 +107,12 @@ export interface ExtractionResult {
   readonly doctorName: ExtractedField<string> | null;
   readonly facility: ExtractedField<string> | null;
   readonly bloodType: ExtractedField<BloodType> | null;
+  /** Height, weight, blood pressure and pulse printed on the document, or `null` when it has none. */
+  readonly vitals: ExtractedVitals | null;
   readonly readings: readonly ExtractedReading[];
   readonly medications: readonly ExtractedMedication[];
+  /** The prescription section only (from the Rx marker to the advice), for the record field (ADR-073). */
+  readonly rxText?: string | null;
   /** The raw recognised text, capped by `capOcrText`. Shown in the collapsible section. */
   readonly text: string;
 }

@@ -70,6 +70,8 @@ const historyRows: readonly MeasurementRow[] = [
 const refresh = jest.fn();
 const removeMeasurement = jest.fn();
 const createMeasurement = jest.fn();
+const stopStatus = jest.fn();
+const stopEnd = jest.fn();
 
 const session: SessionState = {
   ready: true,
@@ -86,6 +88,10 @@ function repositories(overrides: Partial<AppRepositories> = {}): AppRepositories
   return {
     people: { getById: () => person },
     profile: { snapshot: () => snapshot },
+    medications: {
+      setStatus: stopStatus,
+      update: stopEnd,
+    },
     measurements: {
       listByKind: () => [...historyRows],
       remove: removeMeasurement,
@@ -130,6 +136,10 @@ beforeEach(() => {
   createMeasurement.mockReset();
   removeMeasurement.mockReturnValue({ ok: true, value: true });
   createMeasurement.mockReturnValue({ ok: true, value: { id: 'new' } });
+  stopStatus.mockReset();
+  stopEnd.mockReset();
+  stopStatus.mockReturnValue({ ok: true });
+  stopEnd.mockReturnValue({ ok: true });
 });
 
 describe('ProfileScreen facts', () => {
@@ -354,6 +364,64 @@ describe('ProfileScreen add measurement', () => {
       v1: 69.85,
       v2: null,
       measuredOn: todayIso(),
+    });
+  });
+
+  describe('ProfileScreen current medication (ADR-073)', () => {
+    /** Two current medications, as a scan of a prescription would have created them. */
+    function withMedications(): void {
+      mockRequireRepositories.mockReturnValue(
+        repositories({
+          profile: {
+            ...repositories().profile,
+            snapshot: () => ({
+              ...snapshot,
+              medications: [
+                { id: 'med-1', name: 'Synthetic Metformin' },
+                { id: 'med-2', name: 'Synthetic Amoxicillin' },
+              ],
+            }),
+          },
+        }),
+      );
+    }
+
+    it('lists current medication here rather than on Home', async () => {
+      withMedications();
+      await openProfile();
+
+      expect(screen.getByTestId('current-medications')).toBeTruthy();
+      expect(screen.getByText('Synthetic Metformin')).toBeTruthy();
+      expect(screen.getByText('Synthetic Amoxicillin')).toBeTruthy();
+    });
+
+    it('says so when there is none', async () => {
+      await openProfile();
+      expect(screen.getByTestId('no-current-medications')).toBeTruthy();
+    });
+
+    it('stops a medication after confirmation, and keeps the record it came from', async () => {
+      withMedications();
+      await openProfile();
+
+      fireEvent.press(screen.getByTestId('stop-medication-med-1'));
+      await waitFor(() => expect(screen.getByTestId('stop-medication-dialog')).toBeTruthy());
+      fireEvent.press(screen.getByText(strings.profile.stopMedicationAction));
+
+      await waitFor(() => expect(stopStatus).toHaveBeenCalledWith(person.id, 'med-1', 'stopped'));
+      // The end date is today: the row becomes history, and nothing is deleted.
+      expect(stopEnd).toHaveBeenCalledWith(person.id, 'med-1', { endOn: todayIso() });
+    });
+
+    it('leaves the medication alone when the dialog is cancelled', async () => {
+      withMedications();
+      await openProfile();
+
+      fireEvent.press(screen.getByTestId('stop-medication-med-2'));
+      await waitFor(() => expect(screen.getByTestId('stop-medication-dialog')).toBeTruthy());
+      fireEvent.press(screen.getByText(strings.common.cancel));
+
+      expect(stopStatus).not.toHaveBeenCalled();
     });
   });
 });

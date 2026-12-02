@@ -37,7 +37,7 @@ function makeDate(year: number, month: number, day: number): string | null {
 /**
  * The first date on a line, as `YYYY-MM-DD`.
  *
- * `02/11/2026` is ambiguous. The app is used in India, where `DD/MM/YYYY` is the convention, so a
+ * `07/03/2025` is ambiguous. The app is used in India, where `DD/MM/YYYY` is the convention, so a
  * numeric date is read day-first unless the first number cannot be a day (>12) — then month-first is
  * the only reading, which is what a US-format report means. A date the calendar rejects is skipped
  * rather than coerced.
@@ -56,7 +56,7 @@ export function readDate(text: string): string | null {
     return dayFirst ?? monthFirst;
   }
 
-  // `02/Nov/2026` and `02-Nov-2026` as well as `2 November 2026`.
+  // `07/Mar/2025` and `07-Mar-2025` as well as `7 March 2025`.
   const named = /\b(\d{1,2})[\s/-]([a-z]{3,9})[\s,/-]+(\d{4})\b/i.exec(text);
   const namedMonthFirst = /\b([a-z]{3,9})[\s-](\d{1,2}),?[\s-]+(\d{4})\b/i.exec(text);
   const candidates: [string, string, string][] = [];

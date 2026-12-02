@@ -30,7 +30,10 @@ export function AppChangeList({ rows, testID }: AppChangeListProps) {
     <View testID={testID} style={styles.list}>
       {rows.map((row, index) => (
         <View
-          key={row.testID ?? `row-${index}`}
+          // The index is part of the key because a record can change the *same* field more than once
+          // (`Current medication` × 3), and keying on the test ID alone made React warn "Encountered two
+          // children with the same key" on the owner's first saved scan (1 Dec).
+          key={`${row.testID ?? 'row'}-${index}`}
           style={[
             styles.row,
             index > 0 ? { borderTopColor: colors.border } : null,

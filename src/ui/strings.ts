@@ -52,6 +52,7 @@ export const strings = {
     step2Title: 'Body',
     height: 'Height',
     weight: 'Weight',
+    pulse: 'Pulse',
     bloodType: 'Blood type',
     step3Title: 'Health basics',
     step3Hint: 'You can skip this and add it later.',
@@ -323,6 +324,12 @@ export const strings = {
     imageLabel: 'Image',
   },
   profile: {
+    currentMedicationsHint: 'Tap a medication to stop it. Stopping keeps the record it came from.',
+    stopMedicationTitle: 'Stop this medication?',
+    stopMedicationBody: (name: string) =>
+      `${name} will be marked stopped from today and leaves the profile. The record it came from is not changed.`,
+    stopMedicationAction: 'Stop medication',
+    stopMedicationHint: 'Stopped',
     title: 'Profile',
     editProfile: 'Edit profile',
     saved: 'Profile updated.',
@@ -400,6 +407,8 @@ export const strings = {
     version: 'Version',
     privacy: 'Privacy',
     privacyBody: 'No account, no network, no analytics. Data stays in this app.',
+    drugNamesSource:
+      'Drug names: RxNorm (U.S. National Library of Medicine, public domain) and Indian brand names (MIT). Scanning runs on this device.',
   },
   units: {
     cm: 'cm',
@@ -408,6 +417,7 @@ export const strings = {
     in: 'in',
     lb: 'lb',
     bpm: 'bpm',
+    mmHg: 'mmHg',
     celsius: '°C',
   },
   labels: {

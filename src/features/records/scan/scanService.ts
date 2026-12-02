@@ -31,6 +31,7 @@ import {
   parseLabReport,
   parsePatientName,
   parsePrescription,
+  parseVitals,
 } from '@/domain';
 import { type AppError, appError } from '@/lib/errors';
 import { DEFAULT_MAX_SCAN_PAGES, type PdfThumbnailer, RecognitionError } from '@/platform';
@@ -160,6 +161,7 @@ function headerOnlyExtraction(
     doctorName: parseDoctorName(lines, engine),
     facility: parseFacility(lines, engine),
     bloodType: parseBloodGroup(lines, engine),
+    vitals: parseVitals(lines, engine),
     readings: [],
     medications: [],
     text: capOcrText(lines.map((line) => line.text).join('\n')),

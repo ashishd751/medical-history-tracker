@@ -30,6 +30,10 @@ replaced after confirmation, and the Profile screen has a measurement history wi
 standalone measurements. Phases 1 and 2 are complete: manual records with search and filters, and
 attachments with a relative-path file store, a startup sweeper and a zoomable viewer.
 
+**Current medication** is listed on the Profile screen, one tap from being stopped: a confirmation
+marks the course `stopped` from today and leaves the record it came from untouched (ADR-073). Home is a
+read-only summary — snapshot card, backup reminder and recent records.
+
 ## Requirements
 
 - Node 24.3+ (or 22.13+), npm

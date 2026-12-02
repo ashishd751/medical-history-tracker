@@ -12,11 +12,13 @@ const result: ExtractionResult = {
   patientName: null,
   doctorName: { value: 'Dr Synthetic', confidence: 0.6, status: 'check' },
   facility: null,
+  vitals: null,
   bloodType: null,
   readings: [],
   medications: [
     {
       name: { value: 'Amoxicillin', confidence: 0.95, status: 'confident' },
+      nameCandidates: [],
       strength: '500 mg',
       form: 'capsule',
       dose: null,

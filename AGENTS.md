@@ -26,6 +26,14 @@ TypeScript strict, Android + iOS only. No backend, no accounts, no analytics, no
    Paper 5). If memory and docs disagree, the docs win. Use the **new** `expo-file-system` API
    (`File`, `Directory`, `Paths`); `File.write()` is async in SDK 58, use `writeSync()` for the old
    behaviour.
+8. **Privacy of real samples.** Real scans live only in the git-ignored `private-samples/` and on the
+   user's devices. Never write a real filename, person's name, laboratory or clinic name, doctor's
+   name, date or measured value from a real sample into a tracked file — not in docs, ADRs, tests,
+   fixtures, comments or commit messages. Refer to them as "a real printed lab report" or "sample 3",
+   and report **aggregate numbers only**. The pre-commit hook enforces a local list:
+   `private-samples/.denylist` (one term per line, git-ignored, created by the owner) is read by
+   `scripts/check-staged-secrets.sh`, which rejects a commit whose staged diff contains any term. The
+   hook must keep working when that file is absent — a fresh clone has no private samples.
 
 ## Architecture rules (enforced by dependency-cruiser in CI)
 

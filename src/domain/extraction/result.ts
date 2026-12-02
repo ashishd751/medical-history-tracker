@@ -18,6 +18,12 @@ const fieldSchema = z.object({
   confidence: confidenceSchema,
   status: statusSchema,
 });
+/** A numeric field, for the vitals the document states (ADR-070). */
+const fieldNumberSchema = z.object({
+  value: z.number().finite(),
+  confidence: confidenceSchema,
+  status: statusSchema,
+});
 
 export const extractionResultSchema = z.object({
   kind: z.enum(EXTRACTION_KINDS),
@@ -30,6 +36,18 @@ export const extractionResultSchema = z.object({
   bloodType: z
     .object({ value: z.enum(BLOOD_TYPES), confidence: confidenceSchema, status: statusSchema })
     .nullable(),
+  // `.default(null)` keeps a draft written before vitals existed parseable: an older archive or a
+  // draft restored after an upgrade simply has none.
+  vitals: z
+    .object({
+      weightKg: fieldNumberSchema.nullable(),
+      heightCm: fieldNumberSchema.nullable(),
+      systolic: fieldNumberSchema.nullable(),
+      diastolic: fieldNumberSchema.nullable(),
+      pulse: fieldNumberSchema.nullable(),
+    })
+    .nullable()
+    .default(null),
   readings: z.array(
     z.object({
       analyteId: z.string().min(1),
@@ -47,6 +65,9 @@ export const extractionResultSchema = z.object({
   medications: z.array(
     z.object({
       name: fieldSchema,
+      nameCandidates: z
+        .array(z.object({ name: z.string().min(1), score: z.number().min(0).max(1) }))
+        .default([]),
       strength: z.string().nullable(),
       form: z.string().nullable(),
       dose: z.string().nullable(),
@@ -56,6 +77,7 @@ export const extractionResultSchema = z.object({
       raw: z.string(),
     }),
   ),
+  rxText: z.string().nullable().optional(),
   text: z.string(),
 });
 

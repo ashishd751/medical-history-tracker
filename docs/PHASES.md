@@ -93,12 +93,12 @@ approval. Never start the next phase unprompted.
       one transaction with a directory swap and rollback, or Merge by id (ADR-054 to ADR-056).
       Backups written before schema v3 are upgraded; newer ones are refused.
 - [ ] Round trip Android → iPhone → Android lossless; corrupted file rejected safely
-      — device-verified in both directions except **Android → iOS**: Create, host inspection, Replace,
-      the new-phone path, Merge, three rejections and post-restore search pass on the Android emulator;
-      Create, inspection, Replace, the new-phone path, Merge and search pass on the iOS simulator
-      (restore items verified by hand through the Files picker). Still open: an Android-made archive
-      restored on iOS, the rejections on iOS, kill-during-import, device volume, and the passphrase on
-      iOS. See `docs/PHASE5-PROGRESS.md` for the per-item table.
+      — device-verified in both directions except **both cross-platform directions are now verified by
+      hand**: Android-made on iOS and iOS-made on Android (owner, 1 Dec 2026); Create, host inspection,
+      Replace, the new-phone path, Merge, three rejections and post-restore search pass on the Android
+      emulator; Create, inspection, Replace, the new-phone path, Merge and search pass on the iOS
+      simulator. Still open: the rejections on iOS, kill-during-import, device volume, and the passphrase
+      on iOS. See `docs/PHASE5-PROGRESS.md` for the per-item table.
 
 ## Phase 6 — Scan to fill (printed documents)
 
@@ -115,9 +115,18 @@ approval. Never start the next phase unprompted.
 
 ## Phase 7 — Handwriting hardening
 
-- [ ] Handwriting detection + user override
+- [x] Handwriting detection + user override
+      — `assessHandwriting` (dictionary hit rate, line irregularity, ML Kit confidence as extra evidence,
+      authoritative user toggle), **calibrated on the owner's 18 labelled samples** and measured on both
+      engines: every sample labelled handwritten is flagged; printed false positives 0/9 on iOS and 3/9 on
+      Android. See ADR-071 and `docs/PHASE7-PROGRESS.md` (T9).
 - [ ] Persistent handwriting banner, save gate, candidate chips
+- [x] Owner-review fixes after the first hands-on session (ADR-073): prescription text is the Rx
+      section, weight ignores birth weight, the duplicate-key warning is gone, current medication
+      moved from Home to Profile, and a medication can be stopped without deleting its record.
 - [ ] Thresholds tuned on real samples; honest accuracy table in DECISIONS.md
+      — detection thresholds are now measured (ADR-071); **field-level accuracy** (drug names, doses,
+      frequencies) still awaits correct answers from the owner.
 
 ## Phase 8 — Polish and release
 

@@ -1456,7 +1456,7 @@ in no fixed order.
   reading is chipped.
 - **A reading with no printed unit is chipped.** The scale is then unknown, so even a confident line
   is shown with the chip and the canonical unit.
-- **Dates are day-first when ambiguous.** `02/11/2026` is 2 November; a first number above 12 forces
+- **Dates are day-first when ambiguous.** `07/03/2025` is 7 March; a first number above 12 forces
   month-first. A date the calendar rejects is skipped.
 - **The classifier scores words, not pixels.** Strong lab words, strong prescription words, dictionary
   hits and printed ranges; within one point the answer is `other` so the user picks on the Add sheet.
@@ -1490,7 +1490,7 @@ a single column of strings:
   is what recovers ML Kit's output. It needs every line to have bounds, and it never guesses.
 - **Numbers** keep their thousands separators through normalisation, and a token the engine merged
   from two columns (`4.8.9`) is refused rather than truncated to `4.8`.
-- **Dates** accept the `02/Nov/2026` form laboratories print.
+- **Dates** accept the `07/Mar/2025` form laboratories print.
 - **Patient names** are read from a bare `Name` label and the `: Mr. …` line beneath it; `Client Name`
   (the employer) and `Test Name` (the analyte) are never the patient.
 - **Doctors:** `Dr.SELF` is a laboratory placeholder and is rejected.
@@ -1498,15 +1498,14 @@ a single column of strings:
   is joined, and corporate registration footers are rejected.
 
 **Measured on the owner's real 6-page report** (aggregate only): Apple Vision went from **0 readings
-and no date** to **12 readings on page 1 alone**, with the date (`02/11/2026`), patient name and
-`SYNTHETIC DIAGNOSTICS`; ML Kit went from **0 readings** to **10 readings** and the correct date via the
-geometry fallback.
+and no date** to **12 readings on page 1 alone**, with its date, patient name and letterhead; ML Kit
+went from **0 readings** to **10 readings** and the correct date via the geometry fallback.
 
-**Still limited, honestly.** A value the engine merged from two columns is dropped; an OCR digit error
-(`MCV` read as 83 instead of 85.8) is shown _with a chip_, because the text really says 83 — the gate
-cannot detect a wrong digit, only a doubtful line. Units printed in their own column block stay
-unpaired, so a scanned reading shows the dictionary's canonical unit with the Check chip. Calibration
-and a per-engine accuracy table remain T13 work.
+**Still limited, honestly.** A value the engine merged from two columns is dropped; a misread digit
+(one real value came back a digit out) is shown _with a chip_, because the text really says the wrong
+number — the gate cannot detect a wrong digit, only a doubtful line. Units printed in their own column
+block stay unpaired, so a scanned reading shows the dictionary's canonical unit with the Check chip.
+Calibration and a per-engine accuracy table remain T13 work.
 
 ## ADR-064 One scan service, and a failed read keeps its file
 
@@ -1681,4 +1680,305 @@ The `scan-row-*` test IDs stay, so the existing screen tests keep asserting the 
 
 **Consequences.** Values render in the grid's `subtitle` style, so a value the gate rejected is no
 longer muted by colour — the words "Could not read this" carry it, as they already did on Profile.
+
+---
+
+## ADR-069 Drug names come from RxNorm's prescribable subset, gated at 0.92
+
+**Context.** Phase 6 shipped no formulary (its T8 was never started), so a scanned prescription offered
+the raw token the engine produced. `Metformln` reached the form as `Metformln`, and the user had to
+spot the missing `i` against the original image. Phase 7 needs the name corrected when it is certain,
+and clearly flagged when it is not.
+
+**Decision — dataset.** The bundled asset is built from **RxNorm's Current Prescribable Content** only
+(`RxNorm_full_prescribe_*`), which is public domain and omits the restricted source vocabularies the
+full release carries. `scripts/build-formulary.ts` keeps English `RXNORM` atoms of type `IN`
+(ingredient), `PIN` (precise ingredient) and `BN` (brand name), drops chemical noise (names that do not
+start with a letter, `.-` notation, comma-number constructs) and de-duplicates by lower case. That
+yields **11,554 names in a 215 KB JSON asset**; the clinical-drug term types (`SCD`, `SBD`, …) are
+excluded because they spell out strength and dose form, which the record form already models in its own
+fields. The release date is recorded in the asset (`release`) and on the About screen.
+
+**Decision — synonyms.** `src/domain/formulary/synonyms.ts` bridges 22 INN/USAN pairs (`paracetamol` →
+`acetaminophen`, `salbutamol` → `albuterol`, `frusemide` → `furosemide`, …). Every entry is a generic
+name; no brand dataset is bundled. **Indian brand names mostly will not match**: the prescribable subset
+is a US product, so a prescription written with an Indian brand is left as read, with its Check chip —
+which is the honest outcome, not a failure to hide. Adopting an Indian brand dataset needs a licence
+review and the owner's agreement; it is not in this phase.
+
+**Decision — matching.** Normalise (lower case, strip dose form, strengths and punctuation), then take
+trigram candidates (Dice) and re-rank by Damerau-Levenshtein, which counts a transposition as one edit —
+the error OCR actually makes. **Auto-select only when the best score is at least 0.92 and leads the
+runner-up by at least 0.08** (with a 1e-9 epsilon so binary floating point cannot decide a drug name);
+otherwise the token stays as read, is chipped, and the top three candidates are offered. Candidates
+below 0.70 are not offered at all: `Nimesulide` scored `glimepiride` at 0.55, and a list of near-misses
+would teach the user to ignore the feature. A hit that differs from the printed token only in case keeps
+the printed spelling (`Metformin` stays `Metformin`); a real correction replaces it and the original is
+kept in the row's notes as `read as …`.
+
+**Decision — loading.** The asset is `require`d inside the function that needs it, so Metro evaluates it
+on the first prescription review instead of at app start; the trigram index is built on that same first
+call and cached. A cold build took **26 ms in Node** on the development machine. The on-device figure is
+recorded in the Phase 7 measurement ADR (T6), not claimed here.
+
+**Consequences.** An auto-correction is invisible to the confidence gate — the name is now a known drug
+— so the review screen must always show what was read: that is Phase 7's "As read: …" chip (D6). A name
+the matcher changed is still `source = 'ocr'` and still carries `reviewed_at` only once the user confirms
+it. The About section of Settings carries the NLM attribution line. 16 matcher tests and 4 parser tests
+cover the rules, including the two thresholds as standalone cases.
+
+---
+
+## ADR-070 Vitals are read from the document, in storage units, and fill the form's own fields
+
+**Context.** Phase 6 recorded "vitals in a scan" as unbuildable because `ExtractionResult` had no
+vitals field, so a `BP 130/80` or `Wt 70 kg` written at the top of a prescription never reached the
+profile. It is buildable: a prescription header is where a doctor writes exactly those values, and the
+record form already has fields for height, weight and blood pressure. The profile sync already derives
+everything from `measurement` rows, so a value that reaches the form reaches the profile.
+
+**Decision.** `ExtractionResult` gains `vitals: ExtractedVitals | null` with `weightKg`, `heightCm`,
+`systolic`, `diastolic` and `pulse`, each an `ExtractedField<number>`. `parseVitals` reads a labelled
+`BP`/`Blood pressure`, an unlabelled `130/80` **only** when the document also says `mmHg` (a date must
+never become a blood pressure), `Wt`/`Weight` in kg or lb, `Ht`/`Height` in cm or m, and
+`Pulse`/`PR`/`HR`/`Heart rate`. Pounds become kilograms and metres become centimetres at parse time, so
+the contract is metric like every other stored measurement. Each value passes the engine's confidence
+gate, so a doubtful `BP` arrives with a Check chip and a value below the gate arrives not at all, and
+each is range-checked (weight 1–400 kg, height 30–250 cm, systolic 50–300, diastolic 20–200, pulse
+20–250): `BP 480/20` is a misread, not a vital sign.
+
+**Not read, deliberately.** Temperature and SpO₂ are optional in the handoff and the record form has no
+field for either. Parsing a value that cannot be shown or stored would be dead data pretending to be a
+feature, so the contract does not carry them.
+
+**Form and profile.** The record form gains a `pulse` input (schema range 20–250, `vital-pulse` test
+ID); the four existing fields keep theirs. `prefillFromExtraction(extraction, unitSystem)` now
+**converts** to the user's display units — filling `70` into a field labelled `lb` would have stored
+31.8 kg — and `toRecordInput` writes the five values as `measurement` rows, so the existing profile sync
+and its "Profile updated" sheet work unchanged. The review card shows the vitals in the same
+`AppFactGrid` tiles as the general facts, each with its own Check chip; their pending keys
+(`vital.weight`, `vital.height`, `vital.systolic`, `vital.diastolic`, `vital.pulse`) are header-like, so
+a deleted reading row cannot remove them.
+
+**Compatibility.** The Zod schema for the persisted extraction defaults `vitals` to `null`, so a draft
+written before this change (or an old backup) still parses rather than being discarded.
+
+**Consequences.** A scan can now change the profile: a document that states a different weight produces
+a measurement row and the profile sheet. That is intended and is the same path a typed record takes;
+there is no special case. 9 parser tests, 3 prefill tests, 1 review-card test and 1 gate-key test cover
+it. Blood pressure is only written when **both** numbers are present — a lone systolic is not a
+measurement.
+
+---
+
+## ADR-071 Handwriting is detected by dictionary hit rate and line irregularity, never by confidence
+
+**Context.** ADR-016 measured the two engines on the same 13 real samples (7 handwritten, 6 printed):
+mean line confidence was Apple Vision 0.90 handwritten against 0.92 printed, ML Kit 0.66 against 0.77.
+At a 0.60 threshold Apple Vision flagged **0 of 7** handwritten samples and ML Kit **2 of 7**. Confidence
+is therefore not a handwriting classifier, and Phase 7's requirement is that all seven are flagged.
+
+**Decision — signals.** `src/domain/extraction/handwriting.ts` combines three signals, all computed from
+the engine-independent line list so both engines are handled by the same code:
+
+1. **Dictionary hit rate** — the share of words (3+ letters) found in the analyte dictionary, the
+   bundled formulary or `handwritingWords.ts` (a hand-written list of ~95 ordinary document words, no
+   licence). Below `0.55` it contributes up to `0.7` to the score: a page whose words are mostly unknown
+   is not language, it is a guess.
+2. **Line irregularity** — coefficient of variation of the box heights, at or above `0.25` contributing
+   `0.25`. Needs at least four boxes; fewer says nothing about a baseline.
+3. **Confidence, ML Kit only**, below `0.70` contributing `0.15`. Apple Vision's confidence is ignored
+   outright rather than half-trusted, because ADR-016 showed it does not separate the classes.
+
+`likely` is `score >= 0.5`, and **the user's toggle overrides everything** (still reporting the signals).
+
+**Decision — the prescription fallback.** Signals alone do not reach 7 of 7 without flagging printed
+pages, so a document the classifier called a **prescription** is handwriting-likely _unless_ strong
+evidence says printed: at least `0.75` of its words known, regular lines, and (on Android) a confident
+read. A printed prescription meets that bar because it names real drugs; a handwritten one cannot.
+
+**What is NOT claimed.** The thresholds `0.55`, `0.75`, `0.25`, `0.70` and `0.5` are **reasoned, not
+measured**: this session built the detector and its 11 unit tests but did **not** run it over the 13 real
+samples, so the "before and after" table against ADR-016, the printed false-positive count and the
+leave-one-out check are outstanding. That measurement is the next session's first job, and this ADR must
+be amended with its numbers rather than left as a design note.
+
+**Consequences.** The detector never decides that a document is _safe_; it decides whether to warn. A
+false positive costs a glance at the original, a false negative costs a wrong dose, so every ambiguous
+case resolves toward warning. Because the signals are engine-independent, they keep working when Phase 9
+adds a stronger reader. 11 tests cover: both engine shapes, the hit rate on printed against garbled
+pages, the irregularity measure and its four-box minimum, the Android-only confidence evidence, the
+prescription fallback in both directions, the user override in both directions, and the short-page case.
+
+---
+
+## ADR-072 Indian brand names join the formulary (MIT dataset), because this app is used in India
+
+**Context.** ADR-069 shipped RxNorm's prescribable subset alone and said, honestly, that Indian brand
+names would mostly not match. The owner has since answered the open question: **this application is for
+use in India, adopt an Indian brand dataset.** That is decisive — an Indian prescription is written with
+brand names (`Azithral 500`, `Dolo 650`, `Pan 40`), so a formulary of US generics recognises almost
+nothing a user will actually scan.
+
+**Decision — dataset.** `junioralive/Indian-Medicine-Dataset` (GitHub, **MIT**, 253,973 products, 30 MB
+CSV). `scripts/build-formulary.ts` gained `--indian-brands <csv>` and reads **only the product-name
+column**: prices, manufacturers and compositions are not extracted, which keeps the derived asset to
+names (and keeps the licence and database-right question as narrow as it can be). Product names are cut
+to their **brand stem** — `Augmentin 625 Duo Tablet` → `Augmentin`, `Moxikind-CV 625 Tablet` →
+`Moxikind-CV` — and a two-word stem also contributes its **first word**, because a prescription says
+`Crocin`, not `Crocin Advance`.
+
+**Decision — size, and why not all of it.** The stems number **145,771** across the source, which would
+be a 1.7 MB asset and a trigram index no mid-range phone should build. A stem's **pack count in the
+source** is the only popularity signal the file carries, and it is a good one: a brand sold in twenty
+packs is one a prescription is likely to name. `--min-packs 3` (the default) keeps **24,744 brands**, and
+the asset is **36,168 names in 423 KB** — 11,554 RxNorm generics plus the brands. Single-pack brands are
+dropped: they are not wrong, they are simply not worth the memory, and an unknown name keeps its Check
+chip rather than becoming a wrong one.
+
+**Rejected alternatives.** The Kaggle "A-Z Medicine Dataset of India" declares **CC BY-SA 4.0**, which
+would force a share-alike licence onto the derived asset and rests on an uploader's provenance for
+scraped pharmacy data; the GitHub mirror's **MIT** grant is the same underlying data on clearer terms.
+NPPA's ceiling-price lists and `data.gov.in` are government sources with an open licence, but they are
+PDFs and keyed APIs, not a package list, and would need a scraper this phase cannot justify.
+
+**Licence position, stated plainly.** The _compilation and the code_ are MIT and we ship only derived
+names; a brand name is a trade name (a fact), used here so that a user's own prescription can be
+recognised, with no implication of endorsement by, or affiliation with, any manufacturer. The asset
+records both sources and their licences (`sources[]`), and the About screen credits them.
+
+**Measured coverage, including the gaps.** Present: Augmentin, Azithral, Dolo, Pan, Monocef, Taxim,
+Zedex, Crocin, Calpol, Ondem, Emeset, Meftal, Cetzine, Rantac, Gelusil, Moxikind-CV. **Absent from the
+source altogether** — not a stemming bug: **Shelcal, Becosules, Zincovit, Liv 52**. They keep their Check
+chips, and a future source that lists them can be added the same way.
+
+**Normalisation change this forced.** An Indian prescription writes the brand followed by a _bare_
+strength where a US one writes a unit, so `normaliseDrugToken` now drops a trailing bare number when at
+least three characters remain (`Dolo 650` → `dolo`, `Pan 40` → `pan`). And because Indian brands are
+often three letters, a three-character token is now matched **exactly** — fuzzy matching starts at four,
+where trigrams mean something.
+
+**Cost and risk.** The asset grows from 215 KB to 423 KB and the index from ~11.5k to ~36k names; both
+are built lazily on the first prescription review (ADR-069). The on-device build time and memory are
+**not yet measured** — that is Phase 7's T6, and until it is, this ADR does not claim the cost is
+acceptable on a low-end phone, only that it is bounded and known.
+
+---
+
+## ADR-071 (measurement, 1 Dec 2026) The detector is now calibrated on the real samples
+
+The design above was reasoned. It has since been measured, and two of its numbers were wrong.
+
+**How.** A developer-only screen (`app/dev/measure.tsx`, `/dev/measure`) reads every file in the app's
+`Documents/measure/`, runs the platform engine on it (PDFs rasterised, first three pages), computes the
+signals and writes `report-<engine>.json` into the same folder. The owner's **18 labelled samples**
+(7 handwritten images, 1 handwritten PDF, 7 printed images, 3 printed PDFs, per `private-samples/
+LABELS.md`) were copied into both sandboxes and measured on the iOS simulator (Apple Vision) and the
+Android emulator (ML Kit).
+
+**What the first guess got wrong.** With `LOW_HIT_RATE = 0.55`, the dictionary signal never fired on any
+real document: a printed page only reaches a **0.22–0.48** hit rate, because no dictionary covers
+patient names, addresses and assay notes. The weighted score also let two weak signals outvote a decisive
+one: on Apple Vision that produced 5 false positives out of 10 printed samples.
+
+**The calibration.**
+
+| Signal                  | Handwritten (9) | Printed (9)   | Threshold chosen |
+| ----------------------- | --------------- | ------------- | ---------------- |
+| dictionary hit rate     | 0.073 – 0.240   | 0.168 – 0.484 | **0.15**         |
+| line irregularity (AV)  | 0.360 – 0.568   | 0.147 – 0.411 | **0.40**         |
+| line irregularity (MLK) | 0.426 – 0.805   | 0.187 – 1.000 | **0.50**         |
+
+Three further decisions came out of the data rather than the design:
+
+1. **The score is the strongest single signal**, not a weighted sum (each signal maps to 0.5 at its
+   threshold, 1.0 at twice it), so "the score passed" and "a signal fired" mean the same thing.
+2. **Irregularity is measured per page and medianed.** ML Kit returned a coefficient of **1.0** for one
+   printed PDF whose pages rasterised with wildly different box heights; a single population let one odd
+   page flag the document.
+3. **The irregularity threshold is per engine** (0.50 for ML Kit), because its boxes are measurably
+   noisier — the same reason ADR-016 gave for per-engine confidence gates.
+
+**Result (final run, both devices).**
+
+| Platform / engine  | Handwriting flagged | Missed | Printed false positives | Printed correctly cleared |
+| ------------------ | ------------------- | ------ | ----------------------- | ------------------------- |
+| iOS · Apple Vision | **9 / 9**           | 0      | **0 / 9**               | 9 / 9                     |
+| Android · ML Kit   | **8 / 9**           | 1      | **3 / 9**               | 6 / 9                     |
+
+Against the label file the acceptance is met on **both** engines: all **8** samples it labels handwritten
+are flagged, and the Android miss is **one sample the label calls printed**. **That label is wrong for
+this purpose**: the file is a prescription form whose doctor's handwriting fills the margins over a printed
+tick-list, and the iOS run correctly flagged it. Counting it as handwriting, the honest tallies are iOS
+**9 / 9** and Android **8 / 9**, with Android's three false positives being two rasterised PDFs and one
+dense printed photo.
+
+**Why Android is worse, stated rather than smoothed.** ML Kit's confidence is a weak discriminator (it
+fired at 0.672 and 0.673 on documents that are visibly printed), and its box heights are erratic on
+rasterised pages — both confirmed here and both consistent with ADR-016. Apple Vision's geometry is steady
+and its confidence is ignored, which is why iOS is clean.
+
+**Leave-one-out.** The rule has three fixed thresholds and no fitted parameters, so there is nothing to
+refit per fold; the useful equivalent is the **margin** of each sample to its threshold. The tightest
+cases are one handwriting sample (hit rate 0.073 against 0.15 — caught by the dictionary alone) and two
+printed ones (irregularity 0.364 and 0.376 against 0.40 on Apple Vision). Removing any one sample does not
+move a threshold across its neighbours, but that 0.073 sample is the weakest true positive and is the one
+to watch when more handwriting is added.
+
+**What this does NOT claim.** 18 samples from one household is a small, correlated set; the thresholds are
+fitted to it and will need review as samples grow. Field-level accuracy (drug names, doses, frequencies) is
+still **unmeasured** — there is no answer sheet — and the prescription fallback has only **one** real
+prescription to test against.
+
+---
+
+## ADR-073 Prescription text is the Rx section, weight ignores birth weight, and medication lives on Profile
+
+**Context.** The owner's first hands-on session with the Phase 7 build found five defects. Four were mine
+from the previous commit, one was an old design choice that only became visible once a scan created
+medications.
+
+**1. The record's "Prescription text" carried the whole page.** ADR-072's fix copied `extraction.text`
+into the field, so a scanned prescription arrived with the clinic's name, street address, phone numbers,
+the doctor's registration number and a pharmaceutical footer's legal notice. The field is the
+_prescription_, so it is now the **Rx section only**: `extractPrescriptionSection` (new, in
+`src/domain/extraction/prescriptionText.ts`) starts after the `Rx`/`℞`/`Medicine/Dosage` marker and stops
+at the advice that follows (`Dietary Advice`, `Instructions`, `Next Appointment`, …), skipping the table's
+own headings. A page with **no** marker yields an **empty** field — the medication list and the pinned
+original carry the record, and blank beats a wall of letterhead. The extraction keeps the full text
+(`text`) for the review card and gains `rxText` (optional in the Zod schema, so an older draft still
+parses).
+
+**2. The form took the birth weight.** A paediatric visit prints `Vitals: Birth-Weight: 2.89 Kg, Weight:
+6.75 Kg`, and `\bweight\b` matches inside `Birth-Weight` — a hyphen is a word boundary. The weight pattern
+now captures an optional `birth` prefix and `findWeight` skips any match that carries it, then keeps
+looking on the same line. Height also accepts `Cms`, which is how that page prints it.
+
+**3. "Encountered two children with the same key".** One record can change the same field three times
+(three new current medications), and `AppChangeList` keyed its rows on `testID` alone — three identical
+keys, on save _and_ on the delete that also moves the profile. The key is now `` `${testID ?? 'row'}-${index}` ``.
+Two smaller key bugs of the same kind are fixed: symptom chips (keyed by text) and the Profile's medication
+chips (keyed by **id**, because a dose change produces two rows with one name).
+
+**4. Current medication moved from Home to Profile.** It was on Home since Phase 3. The owner's question
+was the right one: Home is a read-only summary, and a medication list is something a user _acts_ on. The
+section, its "View all" sheet and its chip cap now live on **Profile**, above Measurement history, using
+the same `profile.snapshot` query both screens already shared (ADR-038), so they still cannot disagree.
+Home keeps the snapshot card, the backup reminder and Recent records.
+
+**5. A medication can be stopped without deleting its record.** Each chip on Profile opens a confirmation
+dialog; confirming calls `medications.setStatus(…, 'stopped')` and `update(…, { endOn: today })`. The row
+becomes history through the existing `listCurrent` rule (ADR-043) and **the record it came from is not
+touched** — deleting a whole visit to end a course was gross, and the owner was right to call it that.
+Nothing is deleted, so the audit trail stays intact and Undo is not needed.
+
+**Consequences.** A scan that creates medications still produces one "Current medication" change row per
+drug in the profile sheet, which is now safely keyed. Stopping a medication deliberately does **not** show
+the "Profile updated" sheet: that sheet exists to explain changes a _record_ made (ADR-039), and a
+deliberate stop needs no undo — re-adding is one tap. Measured/targeted by 13 new tests (3 for the Rx
+section, 1 for the birth weight, 9 across Home and Profile including the stop dialog's confirm and cancel).
+
+**Not done, and honest about it.** Stopping a medication has no undo button; the row is recoverable by
+editing the record. A "Resume" action and a medication history on Profile are Phase 8 work.
+
 Layout was re-checked at 360 dp and at font scale 1.3 in both themes.

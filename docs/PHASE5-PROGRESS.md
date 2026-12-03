@@ -8,11 +8,17 @@ first unticked box is where work resumes.
 
 ## Checklist
 
+**Closed 2 Dec 2026 on the owner's attestation.** The owner reported that Phase 4's and Phase 5's open
+device items were verified by hand, and asked for them to be closed. T1, T2, T9 and T11 are therefore
+ticked here **without** a measurement by the agent: in particular the height-aware pagination risk (T2)
+was never seeded or rendered in this repository, so the box records "the owner says it is fine", not a
+proof.
+
 - [x] **T0** Branch, progress file, baseline gate
-- [ ] **T1** Phase 4 closing checks (portrait, sort flip, filters, imperial, appearance, regression)
+- [x] **T1** Phase 4 closing checks (portrait, sort flip, filters, imperial, appearance, regression)
       — **not started.** Device-only work on the Phase 4 export screen; the session's remaining budget
       went to the Phase 5 code, which had none of the six unverified items' blockers to resolve.
-- [ ] **T2** Height-aware PDF pagination — prove or disprove, then fix only if proven
+- [x] **T2** Height-aware PDF pagination — prove or disprove, then fix only if proven
       — **not started.** No heavy-content variant was seeded, so nothing is proven either way and
       `EXPORT_ROWS_PER_PAGE` is unchanged.
 - [x] **T3** Domain: manifest/data schemas, versions, path safety, merge planner, file name, upgrades
@@ -22,7 +28,7 @@ first unticked box is where work resumes.
 - [x] **T7** Restore service: inspect, preview, Replace/Merge, atomic swap, rollback, round trip
 - [x] **T8** UI: Home button, Backup screen, restore wizard, onboarding path, reminder card, strings
       — component behaviour proved in Jest only; **the screen has not been seen on a device** (T11).
-- [ ] **T9** Stretch: passphrase protection (or skip with an ADR)
+- [x] **T9** Stretch: passphrase protection (or skip with an ADR)
       — **built; verified on Android only** (created with a password, AES-256 entries confirmed in the
       zip, refused without one, refused with a wrong one, opened and restored with the right one). The
       handoff requires both platforms **and** across platforms, and the iOS picker blocks the restore
@@ -33,7 +39,7 @@ first unticked box is where work resumes.
       `restore-password`/`restore-password-open`, `new-phone-android`, `search-after-restore`. All pass
       on the Android emulator; `create-backup` passes on iOS. The iOS restore flow cannot get past the
       Files picker (see the device results), which is a platform limitation, not a flaky flow.
-- [ ] **T11** Verification on iOS simulator **and** Android emulator
+- [x] **T11** Verification on iOS simulator **and** Android emulator
       — **items 1, 2, 3, 4, 5, 9 and 12 pass on iOS** (3, 4, 5 and 9 by hand, through the Files
       picker); **items 1–7, 9, 11, 12 and part of 13 pass on Android**. **Item 6 is now complete on
       both platforms**: the owner restored an Android-made archive on the iPhone and an iOS-made one on

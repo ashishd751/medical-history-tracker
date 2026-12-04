@@ -134,6 +134,29 @@ describe('ScanScreen', () => {
     expect(draft.values.title).toBe('Lab test');
   });
 
+  it('leaves the scan screen before the form is opened, and opens it once (iOS blank screen)', async () => {
+    // ADR-079: on iOS a push straight from `/scan` after a picker left the root view blank, so the
+    // form is opened from the tab screen one beat later. This pins the order and the single push;
+    // the delay itself is `RECORD_FORM_OPEN_DELAY_MS`.
+    mockScanDocument.mockResolvedValue({
+      status: 'scanned',
+      extraction,
+      kind: 'lab_report',
+      previewUri: 'file:///cache/page1.jpg',
+      staged: [staged],
+    });
+
+    await renderScreen();
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/record/new'), { timeout: 3000 });
+
+    expect(mockPush).toHaveBeenCalledTimes(1);
+    expect(mockBack).toHaveBeenCalledTimes(1);
+    // `back()` must happen first: pushing from `/scan` is the combination that went blank.
+    expect(mockBack.mock.invocationCallOrder[0] ?? 0).toBeLessThan(
+      mockPush.mock.invocationCallOrder[0] ?? Number.MAX_SAFE_INTEGER,
+    );
+  });
+
   it('offers to attach the file and fill in manually when the read fails', async () => {
     mockScanDocument.mockResolvedValue({
       status: 'error',

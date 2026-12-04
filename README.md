@@ -33,8 +33,18 @@ attachments with a relative-path file store, a startup sweeper and a zoomable vi
 **Current medication** is listed on the Profile screen, one tap from being stopped: a confirmation
 marks the course `stopped` from today and leaves the record it came from untouched (ADR-073). Home is a
 read-only summary — snapshot card, backup reminder and recent records.
-
-## Requirements
+**Scan to fill (Phases 6 and 7)** turns a photograph or a PDF of a prescription or a lab report into a
+**pre-filled record form for review** — never a silent save. The platform OCR engine reads it on the
+device (Apple Vision on iOS, ML Kit on Android: the first Android read may need the internet once so
+Google Play services can install its language model — the app itself never calls out). Medicines are
+matched against a bundled formulary (RxNorm's prescribable names plus ~24.7k Indian brands, ADR-069,
+ADR-072), and a name the matcher is unsure of is offered as up to three tappable candidates beside the
+literal **As read** token rather than guessed (ADR-076). Every pre-filled value carries a **Check** chip;
+a row read from a scan that nobody confirms says so in the record ("Read from a scan, not checked") and
+one tap stamps it as reviewed (ADR-077). A page the device thinks is **handwritten** is flagged loudly
+and cannot be saved without acknowledging it, because handwriting reads badly and a wrong dose is worse
+than an empty field (ADR-071, ADR-074). Vitals printed on a page (BP, weight, height, pulse) pre-fill the
+form and reach the profile like any other measurement (ADR-070).
 
 - Node 24.3+ (or 22.13+), npm
 - JDK 17 (`brew install openjdk@17`), `JAVA_HOME` exported

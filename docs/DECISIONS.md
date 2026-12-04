@@ -2152,3 +2152,41 @@ reports the change it caused.
   and **Change** left `A+` only once the record had committed.
 - The lesson for the next walk-through: a test that only exercises the branch that asks cannot see the
   branch that silently drops.
+
+## ADR-079 The scan screen leaves itself before opening the form, on a 300 ms timer
+
+Scanning finishes inside `/scan`. The obvious move is `router.replace('/record/new')` and let the route
+swap. On the iOS simulator that produced a **blank screen**: the tab shell mounted, no JS error, no
+crash, nothing rendered, and only a relaunch recovered. It reproduced with both pickers behind the scan
+(the photo picker and the document picker), and it did not happen when the form was opened from the tab
+screen ("Fill in manually"). Android was unaffected either way.
+
+**What was tried and rejected.**
+
+- `replace()` straight to the form — the blank screen.
+- `push()` straight to the form — the same blank screen; the problem is the _source_ route, not the verb.
+- `setTimeout(…, 0)` after the scan resolved — still blank, because the picker's modal dismissal and the
+  route change were still in the same frame burst.
+- A `navigation.reset()` into the form — rendered, but it discarded the tab stack, so Back from a saved
+  record no longer returned to the tab the scan started from.
+
+**Decision.** `openRecordForm` waits one animation frame, calls `router.back()` (returning to the tab
+that opened the scan), and **then** pushes `/record/new` after `RECORD_FORM_OPEN_DELAY_MS` (300 ms). The
+delay is longer than one frame at every refresh rate this app runs on, so the tab screen is genuinely
+mounted before the form is pushed; it is not a guess at a slow device, and nothing blocks while it runs.
+
+**Why the timer stays instead of being root-caused.** The failure is inside the iOS route transition
+after a system modal dismisses, below this app's code: no JS exception, no failed promise, and the same
+route change works from any other screen. Chasing it means either patching `expo-router` internals or
+rebuilding the scan route as a modal, both of which are larger than the problem. The workaround is four
+lines, it is documented here and in the function, and it is pinned by a test.
+
+**Consequences.**
+
+- Covered by `ScanScreen.test.tsx` → "leaves the scan screen before the form is opened, and opens it
+  once": `back()` is called exactly once, `push('/record/new')` exactly once, and `back()` happens
+  **first**. Removing the sequencing or pushing twice fails the suite.
+- The delay is a module constant, so a later session changing it changes one number, not a magic value
+  buried in a callback.
+- If a future Expo Router release fixes the transition, the fix is to delete `openRecordForm`,
+  `RECORD_FORM_OPEN_DELAY_MS` and their test together — not to leave a half-workaround behind.

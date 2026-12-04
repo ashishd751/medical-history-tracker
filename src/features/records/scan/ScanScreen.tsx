@@ -54,18 +54,28 @@ function persistDraft(payload: DraftPayload): boolean {
 }
 
 /**
+ * How long to wait between leaving `/scan` and opening the record form.
+ *
+ * ADR-079: the delay is not a guess at a slow device — 300 ms is longer than one frame at any
+ * refresh rate this app runs at, and the point is that the tab screen is mounted *before* the form
+ * is pushed. Pinned by a test in `ScanScreen.test.tsx` so it cannot be quietly deleted.
+ */
+export const RECORD_FORM_OPEN_DELAY_MS = 300;
+
+/**
  * Leaves `/scan` and then opens the record form, rather than swapping straight to it.
  *
  * On iOS, navigating directly from `/scan` to `/record/new` right after a picker returned left the
  * root view mounted but empty: no JS error, no crash, just a blank screen (reproduced on the
  * simulator with both the photo picker and the document picker; plain `back()` was fine). Returning
  * to the tabs first and opening the form a beat later is stable, and it is the same route the
- * "Fill in manually" button takes. Android is unaffected either way.
+ * "Fill in manually" button takes. Android is unaffected either way. ADR-079 records the symptom,
+ * what was tried, and why the timer is still here.
  */
-function openRecordForm(router: ReturnType<typeof useRouter>): void {
+export function openRecordForm(router: ReturnType<typeof useRouter>): void {
   requestAnimationFrame(() => {
     router.back();
-    setTimeout(() => router.push('/record/new'), 300);
+    setTimeout(() => router.push('/record/new'), RECORD_FORM_OPEN_DELAY_MS);
   });
 }
 

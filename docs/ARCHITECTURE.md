@@ -182,6 +182,47 @@ what travels, and `backupDrift.test.ts` fails when a migrated column is missing 
 `src/features/backup/` holds the services and screens; the reminder decision is pure
 (`shouldRemindBackup`) and its card lives in `src/ui` so Home does not import another feature.
 
+## Scanning and handwriting (Phase 6/7)
+
+```
+src/domain/extraction/                  the parsers and the handwriting scorer — pure, no engine
+  handwriting.ts                        assessHandwriting: dictionary hit rate, line irregularity,
+                                        ML Kit confidence; per-engine thresholds (ADR-071)
+  prescriptionParser.ts, labParser.ts,  document → medicines / readings / vitals / header fields
+  vitals.ts, documentFields.ts, rows.ts
+  formulary/matcher.ts, synonyms.ts     normalise → trigram shortlist → Damerau-Levenshtein rerank
+assets/formulary/formulary.json         36,168 names, generated; never hand-edited (ADR-072)
+src/platform/ocr/                       one engine interface, Apple Vision and ML Kit behind it
+src/features/records/scan/              scanService (pick → stage → prepare → rasterise → recognise →
+                                        flatten → classify → parse → assessHandwriting), ScanScreen,
+                                        ScanReviewSection, scanPrefill → the record draft
+src/features/records/RecordFormScreen   the review: chips, the handwritten switch and banner, the gate
+```
+
+- **One pipeline, one shape.** `scanService.scanDocument` returns an `ExtractionResult` plus the staged
+  file; both engines are flattened into the same ordered `OcrLine[]` (text, per-word confidence,
+  bounds) _before_ any parser runs, so a parser cannot behave differently per platform, and the
+  handwriting scorer sees exactly what the parsers saw.
+- **Blank beats wrong.** Every extracted field passes `gateConfidence`; anything the gate rejects is
+  absent from the extraction, so the form leaves the field empty and the review card says "Could not
+  read this". A doubtful drug name keeps the printed token and forces the row's status to `check`
+  (ADR-069). A column-separated duration is not guessed (T6/A3).
+- **The formulary is an asset, not a network call.** `scripts/build-formulary.ts` filters RxNorm's
+  English prescribable atoms and the MIT-licensed Indian brand dataset down to 36,168 names in 423 KB;
+  the matcher auto-corrects only at ≥ 0.92 similarity **and** ≥ 0.08 lead, offers at most three
+  candidates, and loads the JSON lazily on first use.
+- **Handwriting is a warning, not a gate on the data.** `assessHandwriting` scores dictionary hit rate,
+  line irregularity and (ML Kit only) confidence; the thresholds are per engine and calibrated on the
+  labelled real samples (ADR-071). The verdict is stored with the extraction, the user's switch is
+  authoritative in both directions, and the strong banner can only be cleared by "I've checked
+  everything" — a swipe-away would be a warning nobody read (ADR-074). On a flagged page _every_
+  pre-filled value is chipped, confident or not (D4).
+- **The review is the only door into the database.** The scan writes a draft (`app_setting`), never a
+  record; the form owns the save, the chip gate, the handwriting gate and `reviewed_at` (ADR-065 to
+  ADR-067, ADR-077).
+- **Navigation after a scan is deliberately indirect** on iOS (ADR-079): `openRecordForm` goes back to
+  the tab and opens the form 300 ms later, because a direct push left the root view blank.
+
 ## UI system
 
 - `src/ui/tokens.ts` owns colour, spacing, radius and the type scale. Features never hard-code a size;

@@ -68,6 +68,20 @@ Run `npm run deps:check` after adding imports.
   silently drop data from backups (ADR-052). An older archive is upgraded through that same table's
   `whenMissing` value, never by guessing.
 - Store **relative** attachment paths in SQLite, never absolute URIs.
+- **Scanning.** A screen never talks to an OCR engine. `scanService.scanDocument()` is the only entry
+  point, it returns an `ExtractionResult`, and the scan's own handwriting verdict
+  (`assessHandwriting`) travels with it. The draft it writes is the _only_ channel into the form.
+- **The handwritten warning is never a silent pass.** It is cleared by "I've checked everything" or by
+  the user's switch, nothing else; every pre-filled value on a flagged page stays chipped until it is
+  confirmed, and Save is gated on both. Do not add a dismiss affordance, an auto-timeout or a
+  "don't show again" to it (ADR-074).
+- **`assets/formulary/formulary.json` is generated.** Change `scripts/build-formulary.ts` and re-run it;
+  never hand-edit the JSON, and keep the licence and source entries inside the file (ADR-072).
+- **Navigation after a scan goes through `openRecordForm`** (ADR-079). Pushing `/record/new` straight
+  from `/scan` after a picker leaves a blank root view on iOS.
+- **Device fixtures for the scan flows are generated**, not committed: `node
+scripts/make-scan-fixture.mjs --out .maestro/fixtures` (`.maestro/fixtures/` is git-ignored). A real
+  scanned page must never end up in a flow.
 - Attachment work goes through `src/features/records/attachments/attachmentService.ts`: pick → stage
   in `staging/<draftId>/` → move on save → delete after commit. The startup sweeper reconciles files
   with rows; do not delete files inline anywhere else (ADR-033, ADR-034).

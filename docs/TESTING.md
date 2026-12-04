@@ -453,7 +453,63 @@ the app's data.
 **What cannot be automated.** The system document picker is outside the app's accessibility tree on
 both platforms, so "choose the zip from Files/Downloads" is a manual step; a Maestro flow can cover
 
-## Measuring handwriting detection on the real samples (Phase 7)
+## 13c. Scan flows and the handwriting checks (Phase 6/7)
+
+The two scan flows need a document, and it must be synthetic. Generate it, then put it where each
+platform's picker looks:
+
+```bash
+node scripts/make-scan-fixture.mjs --out .maestro/fixtures
+adb push .maestro/fixtures/lab-fixture.pdf .maestro/fixtures/rx-fixture.pdf /sdcard/Download/
+
+# iOS: the Files app's "On My iPhone" storage is a directory inside the simulator's container
+D=~/Library/Developer/CoreSimulator/Devices/$UDID/data/Containers/Shared/AppGroup/*/'File Provider Storage'
+cp .maestro/fixtures/*.pdf $D/
+```
+
+```bash
+maestro --device emulator-5554 test .maestro/scan/handwriting-review.yaml
+maestro --device emulator-5554 test .maestro/scan/upload-and-review.yaml
+# the same two on the simulator UDID
+```
+
+`handwriting-review.yaml` walks the warning, the gate, a scrim dismissal that saves nothing, a removed
+reading's chip and the discard dialog; `upload-and-review.yaml` walks a full save. **`rx-fixture.pdf`
+carries vitals and a blood group**, so it is also the document for the A4/A5 walk-through: save it with
+the profile's blood type set to something else and the "Change blood type?" question appears; change the
+group in Profile first to force that.
+
+### Reading the draft out of a device (this is how T3/T4 were checked)
+
+A scan that has not been saved lives only in `app_setting` (`draft.record`), so the fields, the
+handwriting verdict and the override can be read directly:
+
+```bash
+# Android
+adb exec-out run-as com.ashishd751.medicalhistory cat files/SQLite/medical-history.db > /tmp/and.db
+adb exec-out run-as com.ashishd751.medicalhistory cat files/SQLite/medical-history.db-wal > /tmp/and.db-wal
+# iOS
+APP=$(xcrun simctl get_app_container booted com.ashishd751.medicalhistory data)
+cp "$APP/Documents/SQLite/medical-history.db" /tmp/ios.db
+cp "$APP/Documents/SQLite/medical-history.db-wal" /tmp/ios.db-wal
+
+sqlite3 /tmp/and.db "select value from app_setting where key='draft.record';" | python3 -m json.tool | less
+sqlite3 /tmp/and.db "select name, source, reviewed_at from medication order by rowid desc limit 5;"
+sqlite3 /tmp/and.db "select kind, v1, v2, measured_on from measurement order by rowid desc limit 5;"
+sqlite3 /tmp/and.db "select role, handwriting_likely from attachment order by created_at desc limit 2;"
+```
+
+Pull the `-wal` too, or you will read stale rows. `reviewed_at` NULL means nobody confirmed that value;
+`handwriting_likely` NULL means the page was never read by the detector.
+
+### Two traps that cost time
+
+- Maestro's `text:` also matches **accessibility labels**, and the first match wins. Android's
+  DocumentsUI grid puts a `Preview the file <name>` badge above the name, so `.*<name>.*` taps the badge
+  and opens a PDF viewer — which looks exactly like a slow scan. Anchor it: `^<name>.*`.
+- A tap at `50%,6%` is inside iOS's status bar, so it never reaches a dialog's scrim. Use `50%,20%`.
+
+## 14. Measuring handwriting detection on the real samples (Phase 7)
 
 `app/dev/measure.tsx` is a developer-only screen (route `/dev/measure`, linked from nowhere) that reads
 every image and PDF in the app's `Documents/measure/` folder, runs the platform engine over each one

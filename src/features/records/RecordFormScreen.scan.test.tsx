@@ -390,6 +390,20 @@ describe('RecordFormScreen in scan review', () => {
     expect(mockCreate).toHaveBeenCalledTimes(1);
   });
 
+  it('writes the scanned blood group when the profile has none (A5)', async () => {
+    // Nothing to confirm against, so no question — and, before the A5 walk-through, no write
+    // either: the first group read off a page was silently dropped.
+    person.bloodType = null;
+    await renderForm();
+
+    await confirmEverything();
+    await press('save-record');
+
+    expect(screen.queryByText(strings.profile.bloodTypeChangeTitle)).toBeNull();
+    expect(mockPersonUpdate).toHaveBeenCalledWith('p1', { bloodType: 'O+' });
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+  });
+
   it('saves straight through when nothing was left marked Check', async () => {
     await renderForm();
 

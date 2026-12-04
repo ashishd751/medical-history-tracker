@@ -2119,3 +2119,36 @@ right affordance is one tap, in place, on the row it is about.
 - Measured/targeted by: two `recordReview.test.ts` cases (stamps the tapped row only, refuses a second
   stamp and another person's row) and three `UnreviewedTag.test.tsx` cases (shows for scanned and
   unreviewed only; tapping reports the row; nothing when the screen offers no action).
+
+## ADR-078 A blood group read from a scan is written when the profile has none
+
+ADR-044 decided that replacing a recorded blood type needs a confirmation dialog, and that setting one
+for the first time does not: "a plain answer to a question nobody had data for". Phase 6 reused that for
+a scan (ADR-065) by asking only when `requiresBloodTypeConfirmation(previous, next)` is true.
+
+The A5 device walk-through found that the answer to the _unasked_ case was then thrown away. The only
+write of a scanned blood group lives behind the dialog's confirmation (`blood === 'change'`), so when the
+profile had no group nothing asked and nothing wrote: a first blood group read off a page vanished
+between the review screen and the record, and the "Profile updated" sheet did not mention it. The
+component tests missed it because both blood-group cases they covered started from a profile that
+already had one (`'A+'`), which is precisely the path that asks.
+
+**Decision.** After the record commits, the scanned group is applied when **either** the user confirmed
+the replacement **or** no confirmation was needed — that is, the profile had no group. The check is the
+same `requiresBloodTypeConfirmation` predicate, so a stored group is still never replaced without an
+answer, and a refused replacement still leaves it alone. The write remains after the commit and before
+the profile-diff sheet, so a failed save never changes the profile on its own (ADR-065), and the sheet
+reports the change it caused.
+
+**Consequences.**
+
+- The first group a scan reads now reaches the profile, with the ordinary one-tap **Undo** on the sheet.
+- A profile that already holds a different group still asks, and **Cancel** still saves the record with
+  the stored group untouched.
+- Covered by a new `RecordFormScreen.scan.test.tsx` case ("writes the scanned blood group when the
+  profile has none"), and observed on the emulator: with the profile empty, a scan reporting `A+` saved
+  the record and the sheet showed **Blood type: Not recorded → A+**; with `B+` stored, the next scan
+  raised _"B+ is recorded. Replace it with A+?"_, **Cancel** saved the record and left `B+` in `person`,
+  and **Change** left `A+` only once the record had committed.
+- The lesson for the next walk-through: a test that only exercises the branch that asks cannot see the
+  branch that silently drops.

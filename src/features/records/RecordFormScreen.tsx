@@ -560,7 +560,16 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
 
       // The user may have confirmed the scanned blood group; apply it only after the record
       // committed, so a failed save never changes the profile on its own (ADR-065).
-      if (scannedBlood && blood === 'change') {
+      //
+      // A profile with no group has nothing to confirm (ADR-044), so the scan's answer is the
+      // answer — without this the first blood group read off a page was dropped on the floor,
+      // which the A5 device walk-through caught (ADR-078).
+      if (
+        scannedBlood &&
+        (blood === 'change' ||
+          (blood === null &&
+            !requiresBloodTypeConfirmation(person?.bloodType ?? null, scannedBlood)))
+      ) {
         const updated = repositories.people.update(personId, { bloodType: scannedBlood });
         if (!updated.ok) setBanner(strings.errors.db);
       }

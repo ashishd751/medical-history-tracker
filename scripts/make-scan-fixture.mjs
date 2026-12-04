@@ -62,6 +62,14 @@ function pdf(lines) {
   return out;
 }
 
+/** `DD/MM/YYYY` for today, which is the only date shape the app reads as a date without a time. */
+function todayForFixture() {
+  const now = new Date();
+  const day = String(now.getDate()).padStart(2, '0');
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  return `${day}/${month}/${now.getFullYear()}`;
+}
+
 const LAB = [
   'SYNTHETIC LABORATORY (test fixture)',
   '1 Example Road, Example City',
@@ -90,7 +98,14 @@ const RX = [
   'Reg. No. EXAMPLE-0001',
   '',
   'Patient: Example Person',
-  'Date: 07/03/2025',
+  // Today, not a fixed past date: the profile keeps the newest measurement, so a backdated record
+  // would fill the vitals and save them without ever showing the "Profile updated" sheet — the
+  // A4 walk-through would then prove nothing. Two digits, because the app parses `DD/MM/YYYY`.
+  `Date: ${todayForFixture()}`,
+  // Vitals and a blood group so A4 and A5 have a document to walk through. 72 kg is deliberately
+  // not the profile's 70 kg: a value that matches the profile would produce no "Profile updated".
+  'Vitals: BP 122/78 mmHg, Weight 72 kg, Pulse 76',
+  'Blood group: A positive',
   '',
   'Rx',
   '',
@@ -102,6 +117,11 @@ const RX = [
   '   10 - Drop - Morning - 10 - Drop - Night',
   '   For 3 Day(s)',
   '   After food',
+  '',
+  // A strength with no separate dose: the form has no strength field, so `scanPrefill` puts it in
+  // Dose (ADR-069) and it must arrive there, not disappear. The duration is on the same line
+  // because a column-separated duration is not associated with its drug.
+  '3. AZITHRAL 250 mg x 3 days',
   '',
   'This document is generated test data and names nobody.',
 ];

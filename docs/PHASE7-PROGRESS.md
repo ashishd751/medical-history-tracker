@@ -174,7 +174,10 @@ running:
 
 **Trend this session:** 98 / 857 → **98 / 863** (+1 for the blood-group write, +1 for the scan
 navigation order, +4 for the recognition-availability rule). `package.json` and `app.json` are
-**unchanged against `main`** (`git diff main -- package.json app.json` is empty).
+**unchanged against `main`** (`git diff main -- package.json app.json` is empty). One run of `npm test`
+reported a single suite failing with 851 of 863 tests _run_ — a Jest worker died rather than an assertion
+failing (the suite passes alone and the next full run was 863/863). It is the same kind of infrastructure
+flake the PR #7 session saw as a `SIGSEGV` in `rows.test.ts`; re-run before believing it.
 
 **`npm run doctor`** still reports the same three **pre-existing patch notices** the 2 Dec session
 recorded — `expo` ~58.1.1 vs 58.1.0, `expo-file-system` ~58.0.16 vs 58.0.15, `expo-router` ~58.0.34 vs

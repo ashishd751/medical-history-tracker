@@ -2189,4 +2189,86 @@ lines, it is documented here and in the function, and it is pinned by a test.
 - The delay is a module constant, so a later session changing it changes one number, not a magic value
   buried in a callback.
 - If a future Expo Router release fixes the transition, the fix is to delete `openRecordForm`,
-  `RECORD_FORM_OPEN_DELAY_MS` and their test together — not to leave a half-workaround behind.
+
+## ADR-080 What the scanner actually gets right, measured on the owner's samples
+
+Phase 7 shipped a handwriting warning, a chip on every pre-filled value and a guard that refuses to
+auto-correct a doubtful drug name — all three on the argument that OCR of a prescription is unreliable.
+**Nothing had measured how unreliable.** D1 measured the handwriting _detector_ (ADR-071); this is the
+first measurement of the _data_.
+
+**How it was measured.** `app/dev/measure.tsx` already walked every file in the app's `Documents/measure/`
+and scored the handwriting. It now also records, per file: engine prep, PDF rasterising and recognition
+time (so "OCR per page" exists at all), the structured medicines the parser produced — the literal token
+(`readAs`, "before") beside the corrected name and its candidates ("after"), plus dose, frequency and
+duration — and the per-line confidence stats. Reports are pulled off the device and compared, by
+`scripts/scan-accuracy.mjs`, against `private-samples/answers.json`: the label sheet's own answers,
+transcribed, one row per medicine (43 rows across 12 prescriptions — 27 printed, 16 handwritten). Both
+inputs are git-ignored and the script prints **counts and medians only**; no medicine, person, doctor or
+value from a real sample appears in a tracked file.
+
+**Result.** iOS simulator (Apple Vision, iPhone 18 Pro / iOS 27.2) and Android emulator (ML Kit, Pixel 10
+/ API 36), 18 files each:
+
+| Measured                                       | Apple Vision       | ML Kit             |
+| ---------------------------------------------- | ------------------ | ------------------ |
+| Medicine names identified, printed pages       | **17 / 27 (63 %)** | **16 / 27 (59 %)** |
+| Medicine names identified, handwritten pages   | 0 / 16             | 0 / 16             |
+| Medicine names identified, both                | 17 / 43 (40 %)     | 16 / 43 (37 %)     |
+| …the same before the formulary (the raw token) | 17 / 43            | 16 / 43            |
+| …anywhere in the top-3 offered                 | 17 / 43            | 16 / 43            |
+| Doses correct (printed pages)                  | **10 / 17 (59 %)** | **2 / 16 (13 %)**  |
+| Frequencies correct (printed pages)            | 12 / 17 (71 %)     | 7 / 16 (44 %)      |
+| Rows produced that nobody prescribed           | 1                  | 1                  |
+| Auto-corrections made / right                  | 0 / 0              | 0 / 0              |
+| Engine prep (first use)                        | 0 ms               | **691 ms**         |
+| OCR, median per page                           | **1096 ms**        | **195 ms**         |
+| PDF rasterising, median per page               | 77 ms              | 53 ms              |
+| Parsing, median per file                       | 22 ms              | 2 ms               |
+| Printed-line confidence, median mean           | 0.91               | 0.75               |
+| Printed lines below the 0.70 gate              | 16 %               | 27 %               |
+
+Formulary lookup, measured separately in desktop Node rather than on a phone: 58 ms cold, ~1.2 ms warm.
+
+**What this settles.**
+
+1. **A handwritten page yields nothing parseable on either engine.** 0 of 16 handwritten medicines
+   survived to a row, on both. The Phase 7 warning is not a precaution against an occasional bad read;
+   it describes the normal case, and the chip-everything policy plus the save gate are the only reason a
+   handwritten page cannot quietly produce a wrong dose. Nothing here argues for trusting handwriting.
+2. **The formulary corrected nothing on this corpus**, and therefore harmed nothing. Auto-correction
+   needs ≥ 0.92 similarity _and_ a ≥ 0.08 lead (ADR-069); these are mostly Indian brands the asset holds
+   only sometimes, so the rule declined every time and "before" equals "after" exactly. The candidate
+   chips are what helps a user here — and on these samples the candidate list never beat the raw token
+   either, which is why the review screen offers **As read** as one of the choices, not as a fallback.
+3. **ML Kit's printed doses are much worse than Apple Vision's** (2/16 against 10/17) although its names
+   are close (59 % against 63 %). That is the concrete reason a pre-filled value keeps a Check chip
+   whatever the engine's own confidence says, and why a rejected field stays blank: on Android the dose
+   line is the part that breaks.
+4. **One invented row per engine** across 18 files — a heading or an instruction read as a medicine —
+   against 16–17 correct ones.
+5. **Time budget.** OCR dominates a scan: ~1.1 s per page on iOS, ~0.2 s on Android, with rasterising and
+   parsing negligible beside it, plus a one-off 691 ms prep on Android. The 3-page cap on a scanned PDF
+   is therefore a ~3 s read on iOS, which is what the progress screen is for.
+
+**A defect this measurement found, and the fix.** The "fresh Android install with no text model" leg used
+a second emulator image with no Play Store and no network. `prepareVision` **resolves** in that state
+because the Play services module is only queued; the _recognition_ then threw, and the user was told
+"The document could not be read. Please try again." — advice that can never work until the model arrives.
+`createRecognitionEngine().prepare()` now asks `getVisionAvailability()` after preparing and reports the
+true state through the pure `visionUnavailable()` helper: `downloadable`/`downloading` → "not ready on
+this device yet, connect to the internet once", `unavailable(device|platform)` → unsupported device,
+`unavailable(not-enabled)` → engine disabled. Verified on that emulator (the message changed), covered by
+four cases in `ocrEngine.test.ts` and by `.maestro/scan/no-model.yaml`, which is green.
+
+**Reproducing.** `node scripts/make-scan-fixture.mjs` for the synthetic documents, the harness at
+`/dev/measure`, then `node scripts/scan-accuracy.mjs --answers private-samples/answers.json --reports
+<dir>`. `docs/TESTING.md` section 14 has the device commands.
+
+**Limits, stated plainly.** A simulator and an emulator, not the family's phones; 43 rows is a small
+corpus, where one sample's rows move a percentage by two points; doses and frequencies are scored on
+printed pages only, because the label sheet itself marks several handwritten doses undecipherable and
+scoring them would have meant inventing truth. These numbers are a floor for a real phone and a baseline
+the next measurement can be compared against.
+
+`RECORD_FORM_OPEN_DELAY_MS` and their test together — not to leave a half-workaround behind.

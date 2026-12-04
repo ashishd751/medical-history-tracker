@@ -6,6 +6,7 @@ import {
   flattenRecognitionBlocks,
   mapNativeError,
   RecognitionError,
+  visionUnavailable,
 } from './ocrEngine';
 
 describe('flattenRecognitionBlocks', () => {
@@ -127,6 +128,32 @@ describe('flattenRecognitionBlocks', () => {
   });
 });
 
+describe('visionUnavailable', () => {
+  it('says the reader is not installed when the model has not arrived (T8/A6)', () => {
+    // A fresh install with no connection: prepareVision resolves because the module is only queued.
+    expect(visionUnavailable({ status: 'downloadable' })).toBe('model_not_downloaded');
+    expect(visionUnavailable({ status: 'downloading' })).toBe('model_not_downloaded');
+  });
+
+  it('stays quiet when the model is on the device', () => {
+    expect(visionUnavailable({ status: 'available' })).toBeNull();
+    expect(visionUnavailable(null)).toBeNull();
+    expect(visionUnavailable(undefined)).toBeNull();
+  });
+
+  it('does not suggest a download when OCR cannot work on this device at all', () => {
+    expect(visionUnavailable({ status: 'unavailable', reason: 'device' })).toBe(
+      'device_unsupported',
+    );
+    expect(visionUnavailable({ status: 'unavailable', reason: 'platform' })).toBe(
+      'device_unsupported',
+    );
+    expect(visionUnavailable({ status: 'unavailable', reason: 'not-enabled' })).toBe(
+      'engine_disabled',
+    );
+  });
+});
+
 describe('mapNativeError', () => {
   it('reads the code property', () => {
     expect(mapNativeError({ code: 'MODEL_NOT_DOWNLOADED' })).toBe('model_not_downloaded');
@@ -140,6 +167,27 @@ describe('mapNativeError', () => {
     const wrapped =
       "Call to function 'ExpoAiKit.recognizeText' has been rejected.\n→ Caused by: java.lang.RuntimeException: MODEL_NOT_DOWNLOADED:latin:Model file not found";
     expect(mapNativeError(new Error(wrapped))).toBe('model_not_downloaded');
+  });
+
+  it('recognises ML Kit saying the model has not arrived yet (T8: a fresh Android install)', () => {
+    // The exact wording the emulator's logcat carried on a device where Google Play services had
+    // never downloaded the text module. It arrives with no code, so a code-only mapping sent the
+    // user to "could not be read, try again" — advice that cannot work until the model lands.
+    const message =
+      'com.google.mlkit.common.MlKitException: Waiting for the text optional module to be downloaded. Please wait.';
+    expect(mapNativeError(new Error(message))).toBe('model_not_downloaded');
+    // The same sentence, wrapped the way expo-ai-kit wraps a native rejection.
+    expect(
+      mapNativeError(
+        new Error(
+          "Call to function 'ExpoAiKit.recognizeText' has been rejected. Caused by: " + message,
+        ),
+      ),
+    ).toBe('model_not_downloaded');
+    // …and when it arrives as the cause of another error.
+    expect(
+      mapNativeError({ message: 'The document could not be read.', cause: new Error(message) }),
+    ).toBe('model_not_downloaded');
   });
 
   it('falls back to failed for anything it does not recognise', () => {

@@ -139,13 +139,14 @@ approval. Never start the next phase unprompted.
 - [x] Owner-review fixes after the first hands-on session (ADR-073): prescription text is the Rx
       section, weight ignores birth weight, the duplicate-key warning is gone, current medication
       moved from Home to Profile, and a medication can be stopped without deleting its record.
-- [ ] Thresholds tuned on real samples; honest accuracy table in DECISIONS.md
-      — detection thresholds are now measured (ADR-071); **field-level accuracy** (drug names, doses,
-      frequencies) is still **not measured**: the answer sheet in `private-samples/LABELS.md` exists, so
-      this is now a matter of running the comparison rather than waiting for data. The formulary's
-      lookup cost was measured (58 ms cold, ~1.2 ms warm, on the development Mac); OCR-per-page and
-      PDF rasterising timings are not recorded by the harness yet. See T8 in
-      `docs/PHASE7-PROGRESS.md` for what each remaining number needs.
+- [x] Thresholds tuned on real samples; honest accuracy table in DECISIONS.md
+      — **both measured.** Detection thresholds are in ADR-071; field-level accuracy and timings are in
+      **ADR-080**: printed medicine names 17/27 (Apple Vision) and 16/27 (ML Kit), handwritten names
+      **0/16 on both**, printed doses 10/17 and 2/16, OCR 1096 ms/page and 195 ms/page, rasterising 77
+      and 53 ms/page. The formulary lookup is 58 ms cold / ~1.2 ms warm. The measurement also found and
+      fixed the fresh-install message (a new phone was told to "try again" when the model had never been
+      downloaded). Reproduce with `scripts/scan-accuracy.mjs`; `docs/TESTING.md` section 14 has the
+      commands.
 
 ## Phase 8 — Polish and release
 

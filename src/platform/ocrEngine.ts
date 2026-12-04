@@ -109,7 +109,15 @@ export function flattenRecognitionBlocks(
   return lines;
 }
 
-/** The failure a native error represents. Reads `code` first, then the message's CODE: prefix. */
+/**
+ * The failure a native error represents. Reads `code` first, then known message shapes.
+ *
+ * The message check exists because a fresh Android install does not produce a code: ML Kit raises
+ * `MlKitException: Waiting for the text optional module to be downloaded. Please wait.` from the
+ * recogniser, and the JS error carries that sentence, not `MODEL_NOT_DOWNLOADED`. Without this the
+ * first scan on a new phone said "could not be read, try again" — advice that can never work until
+ * the model arrives (T8/A6, ADR-080).
+ */
 export function mapNativeError(error: unknown): RecognitionFailure {
   const rawCode =
     typeof error === 'object' && error !== null && 'code' in error
@@ -119,6 +127,12 @@ export function mapNativeError(error: unknown): RecognitionFailure {
     typeof (error as { message?: unknown })?.message === 'string'
       ? (error as { message: string }).message
       : '';
+  const cause =
+    typeof (error as { cause?: unknown })?.cause === 'object' &&
+    (error as { cause?: unknown }).cause !== null
+      ? String((error as { cause: { message?: unknown } }).cause.message ?? '')
+      : '';
+  const text = `${message} ${cause}`;
   const code =
     typeof rawCode === 'string' && rawCode
       ? rawCode
@@ -136,8 +150,43 @@ export function mapNativeError(error: unknown): RecognitionFailure {
     case 'IMAGE_DECODE_FAILED':
       return 'image_unreadable';
     default:
-      return 'failed';
+      break;
   }
+
+  // ML Kit's wording for "the script model has not arrived yet", with and without the exception name.
+  if (/text optional module to be downloaded|waiting for the .* to be downloaded/i.test(text)) {
+    return 'model_not_downloaded';
+  }
+  if (/MlKitException[^]*downloa/i.test(text)) return 'model_not_downloaded';
+  return 'failed';
+}
+
+/** What expo-ai-kit's `getVisionAvailability().textRecognition` can say. */
+export interface VisionTextAvailability {
+  readonly status: 'available' | 'downloadable' | 'downloading' | 'unavailable';
+  readonly reason?: string;
+}
+
+/**
+ * Why text recognition cannot run yet, or `null` when it can.
+ *
+ * `prepareVision` resolves as soon as the Play services module is *queued*, so on a fresh Android
+ * install with no connection it resolves and the first recognition then fails with a generic error
+ * — the user was told "could not be read, try again", which can never work until the model lands.
+ * Asking availability turns that into the true message: the reader is not installed yet, connect
+ * once (T8/A6, ADR-080). Kept pure so the rule is tested without a device or a native mock.
+ */
+export function visionUnavailable(
+  text: VisionTextAvailability | undefined | null,
+): RecognitionFailure | null {
+  if (!text || text.status === 'available') return null;
+  if (text.status === 'unavailable') {
+    if (text.reason === 'not-enabled') return 'engine_disabled';
+    // 'platform' (web) and 'device' (no Google Play services) are not fixed by downloading anything.
+    if (text.reason === 'platform' || text.reason === 'device') return 'device_unsupported';
+    return 'model_not_downloaded';
+  }
+  return 'model_not_downloaded';
 }
 
 export interface RecognitionEngineOptions {
@@ -161,14 +210,51 @@ export function createRecognitionEngine({
 
     async prepare() {
       if (engineId !== 'ml-kit') return;
+
+      let prepareError: unknown = null;
+      let availability: VisionTextAvailability | null = null;
+      let sdk: typeof import('expo-ai-kit');
       try {
-        const { prepareVision } = await import('expo-ai-kit');
-        await prepareVision({ features: ['text-recognition'] });
+        sdk = await import('expo-ai-kit');
       } catch (error) {
         throw new RecognitionError(
           mapNativeError(error),
           'The text recognition model could not be prepared.',
           { cause: error },
+        );
+      }
+
+      // `prepareVision` resolves once the Play services module is *queued*, and on a device that
+      // cannot download it the call itself throws. Either way the honest answer comes from asking
+      // what is actually on the device: that is what turns "could not be read, try again" into
+      // "the reader is not installed yet, connect once" (T8/A6, ADR-080).
+      try {
+        await sdk.prepareVision({ features: ['text-recognition'] });
+      } catch (error) {
+        prepareError = error;
+      }
+      try {
+        const result = await sdk.getVisionAvailability();
+        availability = result?.textRecognition ?? null;
+      } catch {
+        availability = null;
+      }
+
+      const failure = visionUnavailable(availability);
+      if (failure) {
+        throw new RecognitionError(
+          failure,
+          'The text recognition model is not ready on this device.',
+          {
+            ...(prepareError ? { cause: prepareError } : {}),
+          },
+        );
+      }
+      if (prepareError) {
+        throw new RecognitionError(
+          mapNativeError(prepareError),
+          'The text recognition model could not be prepared.',
+          { cause: prepareError },
         );
       }
     },

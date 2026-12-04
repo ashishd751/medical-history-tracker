@@ -509,13 +509,20 @@ Pull the `-wal` too, or you will read stale rows. `reviewed_at` NULL means nobod
   and opens a PDF viewer — which looks exactly like a slow scan. Anchor it: `^<name>.*`.
 - A tap at `50%,6%` is inside iOS's status bar, so it never reaches a dialog's scrim. Use `50%,20%`.
 
-## 14. Measuring handwriting detection on the real samples (Phase 7)
+## 14. Measuring handwriting detection and field accuracy on the real samples (Phase 7)
 
 `app/dev/measure.tsx` is a developer-only screen (route `/dev/measure`, linked from nowhere) that reads
 every image and PDF in the app's `Documents/measure/` folder, runs the platform engine over each one
 (PDFs rasterised, first three pages), scores the page with `assessHandwriting` twice — signals only, and
-with the prescription fallback — and writes `measure/report-<engine>.json` beside them. It is how the
-tables in ADR-071 were produced.
+with the prescription fallback — parses it with the prescription parser, and writes
+`measure/report-<engine>.json` beside them. It is how the tables in ADR-071 (the detector) and ADR-080
+(field accuracy and timings) were produced. Each row carries the timings (`prepareMs`, `rasterizeMs`,
+`recognizeMs`, `parseMs`), the line-confidence stats, and the medicines as objects — the raw token, the
+corrected name, the candidates, dose, frequency and duration — so both questions can be answered from
+one run.
+
+Open it on a running dev client: `xcrun simctl openurl booted "medicalhistory://dev/measure"` /
+`adb shell am start -a android.intent.action.VIEW -d "medicalhistory://dev/measure"`. It starts on mount.
 
 ```bash
 # iOS: copy the labelled samples into the simulator's app container
@@ -547,5 +554,43 @@ adb shell rm -rf /data/local/tmp/samples
 
 The labels (which sample is handwritten) live only in the git-ignored `private-samples/LABELS.md`; the
 report files must never be committed, because they name real files and real documents.
+
+### Field accuracy and timings (T8, ADR-080)
+
+Pull both reports into one directory and compare them with the transcribed answer sheet:
+
+```bash
+mkdir -p /tmp/measure
+cp "$IOS/Documents/measure/report-apple-vision.json" /tmp/measure/
+adb shell "run-as com.ashishd751.medicalhistory cat files/measure/report-ml-kit.json" \
+  > /tmp/measure/report-ml-kit.json
+
+node scripts/scan-accuracy.mjs \
+  --answers private-samples/answers.json \
+  --reports /tmp/measure
+```
+
+`private-samples/answers.json` is the label sheet's own answers, one row per medicine (`name`, `dose`,
+`perDay`), written by hand from `LABELS.md`; it stays git-ignored with the samples. The script prints
+**counts and medians only** — per engine: names as read (before the formulary), names after correction,
+top-3 coverage, printed doses and frequencies, invented rows, how many names the matcher changed and how
+many of those were right, OCR and rasterising time per page, and the printed-page line confidence — which
+is exactly the shape that can be pasted into an ADR.
+
+### A fresh Android install with no text model (A6)
+
+Use a **second** AVD built on a `google_apis` image (no Play Store, no network) rather than clearing
+Google Play services on the emulator you test scans on — `pm clear` would leave that device without an
+OCR model and, offline, no way to get one back:
+
+```bash
+$ANDROID_HOME/emulator/emulator -avd mht_api36 -no-window -no-audio -no-boot-anim -no-snapshot \
+  -gpu swiftshader_indirect &
+until [ "$(adb -s emulator-5556 shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; do sleep 2; done
+adb -s emulator-5556 install -r <the base.apk pulled from the working emulator>
+adb -s emulator-5556 reverse tcp:8081 tcp:8081
+adb -s emulator-5556 push .maestro/fixtures/rx-fixture.pdf /sdcard/Download/
+maestro --device emulator-5556 test .maestro/scan/no-model.yaml
+```
 
 Home → Back up → Create → share sheet → cancel only.

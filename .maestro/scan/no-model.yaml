@@ -1,0 +1,107 @@
+# T8/A6: a fresh Android install with no ML Kit text model (emulator "mht_api36" — a google_apis
+# image with no Play Store and no network, so Google Play services cannot download the model).
+#
+#   adb -s emulator-5556 reverse tcp:8081 tcp:8081
+#   adb -s emulator-5556 push .maestro/fixtures/rx-fixture.pdf /sdcard/Download/
+#   maestro --device emulator-5556 test .maestro/scan/no-model.yaml
+#
+# What it proves: the app says the reader is not installed yet, opens no half-read form, and makes no
+# network call of its own — the model install is the platform's job, once, in the background.
+appId: com.ashishd751.medicalhistory
+---
+- launchApp
+- openLink: 'medicalhistory://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081'
+- runFlow:
+    when:
+      visible: 'Connect'
+    commands:
+      - tapOn: 'http://'
+      - inputText: 'localhost:8081'
+      # The keyboard covers the Connect button; Enter submits the same field.
+      - pressKey: Enter
+- runFlow:
+    when:
+      visible: 'Continue'
+    commands:
+      - tapOn: 'Continue'
+- runFlow:
+    when:
+      visible: 'Go home'
+    commands:
+      - back
+
+# --- Onboarding, only on a device that has never run the app ----------------
+- runFlow:
+    when:
+      visible: 'Welcome'
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: 'onboarding-name'
+          timeout: 30000
+      - waitForAnimationToEnd:
+          timeout: 5000
+      - tapOn:
+          id: 'onboarding-name'
+      - tapOn:
+          id: 'onboarding-name'
+      - eraseText
+      - inputText: 'Synthetic Person'
+      # The keyboard covers the Sex chips on Android.
+      - hideKeyboard
+      - tapOn: 'Female'
+      - tapOn: 'Next'
+      - extendedWaitUntil:
+          visible: 'Body'
+          timeout: 20000
+      - tapOn:
+          id: 'onboarding-height'
+      - inputText: '170'
+      - tapOn:
+          id: 'onboarding-weight'
+      - inputText: '70'
+      - tapOn: 'Metric (cm, kg)'
+      - tapOn: 'Next'
+      - extendedWaitUntil:
+          visible: 'Health basics'
+          timeout: 20000
+      - tapOn: 'Finish setup'
+- extendedWaitUntil:
+    visible:
+      id: 'snapshot-card'
+    timeout: 120000
+
+# --- Scan a prescription; the reader is not installed and cannot be --------
+- tapOn:
+    id: 'tab-add'
+- extendedWaitUntil:
+    visible:
+      id: 'add-sheet'
+    timeout: 15000
+- tapOn:
+    id: 'scan-kind-prescription'
+- tapOn:
+    id: 'add-upload-file'
+# A device that has never picked a file opens on "Recent"; the document lives in Downloads.
+- runFlow:
+    when:
+      visible: 'Recent files'
+    commands:
+      - tapOn:
+          point: '11%,7%'
+      - extendedWaitUntil:
+          visible: 'Downloads'
+          timeout: 10000
+      - tapOn: 'Downloads'
+- extendedWaitUntil:
+    visible: '^rx-fixture.*'
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 8000
+- tapOn: '^rx-fixture.*'
+- extendedWaitUntil:
+    visible: 'The text reader is not ready on this device yet.*'
+    timeout: 120000
+# No form was opened, and nothing was pre-filled from a read that never happened.
+- assertNotVisible:
+    id: 'screen-record-form'

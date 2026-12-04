@@ -110,7 +110,7 @@ evidence is written **NOT DONE**.
 | A4  | Vitals from a scan                  | BP/weight/pulse/SpO2 prefill with chips and reach the profile sync                                                                               | T6 (A4) row: chips + fields + "Profile updated" for weight, BMI and BP on both devices; `measurement` rows written (bp 122/78, weight 72, pulse 76)                                                                                              | DONE            |
 | A5  | Blood group on a device             | dialog appears; Cancel keeps the old value; Change updates after the commit                                                                      | T6 (A5) row: both answers on the emulator, `person.blood_type` unchanged on Cancel and changed only after the commit; the empty-profile case fixed (ADR-078). **iOS not walked**                                                                 | DONE (Android)  |
 | A6  | Measurement                         | measured per-engine thresholds ADR, timings, fresh Android install, printed accuracy table                                                       | T8 rows + **ADR-080**: both engines measured on 18 files / 43 answer rows, timings and line-confidence tables recorded, fresh Android install walked on a second emulator image and the defect it found fixed                                    | DONE            |
-| A7  | Docs, Maestro, blank-screen cause   | PHASES/README/AGENTS/PRIVACY/ARCHITECTURE/TESTING updated; gate/discard/removed-row flows; ADR on the timer                                      | —                                                                                                                                                                                                                                                | NOT DONE        |
+| A7  | Docs, Maestro, blank-screen cause   | PHASES/README/AGENTS/PRIVACY/ARCHITECTURE/TESTING updated; gate/discard/removed-row flows; ADR on the timer                                      | T5 + T9 rows: five docs updated, `.maestro/scan/handwriting-review.yaml` green on both devices, and ADR-079 with a regression test pinning `back()` before `push()`                                                                              | DONE            |
 | A8  | Phase 4/5 device items + pagination | the open items in PHASE4/PHASE5 progress; the pagination risk proven or disproven                                                                | owner-attested 2 Dec 2026: PHASE4 had none open, PHASE5 shows the 4 open ones ticked with that attribution, pagination **not measured**                                                                                                          | DONE (attested) |
 | D1  | Handwriting detection               | flag every handwritten sample on both engines; report printed false positives; LOO check                                                         | PR7-T9/T9b + ADR-071 measurement section: 8/8 labelled handwritten on both engines, FP 0/9 iOS and 3/9 Android, 11 unit tests                                                                                                                    | DONE            |
 | D1b | Detector wired into the pipeline    | `handwriting` on `ExtractionResult` with a Zod default; the draft carries it; `attachment.handwriting_likely` written on save; ADR on the policy | T1 row + ADR-074; both devices wrote `handwriting_likely = 1` for the handwritten sample                                                                                                                                                         | DONE            |
@@ -188,10 +188,12 @@ its files went together: Android went 13 → 8 records with 0 `source='ocr'` med
 14 → 12 with its two scanned records removed. The Android display overrides used for the 360 dp check
 were reset (`wm density reset`, `font_scale 1.0`).
 
-**Phase 7 is finished.** Every checklist box is ticked with a row above it: T0–T12, with T8 measured
-rather than assumed (ADR-080) and A5 walked on both platforms. Two real defects were found by these
-checks and fixed — a first blood group read from a scan was dropped (ADR-078) and a fresh Android
-install gave advice that could not work (ADR-080). Nothing in Phase 8 was started.
+**Phase 7 is finished.** Every checklist box is ticked with a row above it — T0–T12 — except **T10**,
+which stays unticked on purpose because its evidence is the owner's attestation rather than an
+observation, and says so under the box. T8 was measured rather than assumed (ADR-080) and A5 was walked
+on both platforms. Two real defects were found by these checks and fixed: a first blood group read from a
+scan was dropped (ADR-078), and a fresh Android install gave advice that could not work (ADR-080). Nothing
+in Phase 8 was started.
 
 ## Evidence log — PR #7 sessions
 

@@ -75,8 +75,9 @@ review happens (`RecordFormScreen` + `ScanReviewSection`).
 ## 4. What is DONE, and what a next session should know
 
 **Phase 7 is complete and its checklist is fully ticked** (`docs/PHASE7-PROGRESS.md`, with one evidence
-row per task and the final gate report at the end of that file). Every deliverable A1–A8 and D1–D10 is
-DONE, including the ones this handoff listed as left:
+row per task and the final gate report at the end of that file) — the single exception is **T10**, left
+unticked because its evidence is the owner's attestation rather than an observation, and the box says so.
+Every deliverable A1–A8 and D1–D10 is DONE, including the ones this handoff listed as left:
 
 - **T3/T4** — candidate chips and the "not checked" tag, device-verified on both platforms.
 - **T5/D10** — `.maestro/scan/handwriting-review.yaml`, green on both devices, with the document

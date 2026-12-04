@@ -1,0 +1,164 @@
+# Phase 7 T5 (D10): the handwriting warning, the save gate, a dismissal that saves nothing, the
+# discard dialog and a removed reading's chip — one pass, both platforms.
+#
+# The document is synthetic and is generated, not committed:
+#   node scripts/make-scan-fixture.mjs --out .maestro/fixtures
+#   adb push .maestro/fixtures/scan-synthetic-lab.pdf /sdcard/Download/     # Android
+#   (iOS) drag the same file into the simulator and save it to "On My iPhone"
+#
+# Run from the repo root:
+#   maestro --device emulator-5554 test .maestro/scan/handwriting-review.yaml
+#   maestro --device D65428AF-F679-40FB-817B-FCC564B975C6 test .maestro/scan/handwriting-review.yaml
+#
+# Why the switch instead of a handwritten photo: the warning is raised by the **Handwritten** switch
+# here, so the flow proves the UI on a document that can be regenerated from a clean clone. A real
+# handwritten page never enters the repository (AGENTS.md), and the detector's own accuracy is
+# measured in `handwriting.test.ts` and ADR-071, not in a flow.
+#
+# The file picker is driven on both platforms: Android's DocumentsUI opens the file on tap, iOS's
+# Files picker needs the extra "Open".
+appId: com.ashishd751.medicalhistory
+env:
+  # iOS's Files picker shows the name without its extension and Android's DocumentsUI shows it
+  # whole, so the stem is matched with a regex on both. Keep the name short: a long one is
+  # truncated with an ellipsis in Android's grid and the match then lands on the card's info
+  # affordance, which opens a preview instead of returning the file.
+  DOC: lab-fixture
+---
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: 'snapshot-card'
+    timeout: 120000
+
+# --- Scan the synthetic report -------------------------------------------------
+- tapOn:
+    id: 'tab-add'
+- extendedWaitUntil:
+    visible:
+      id: 'add-sheet'
+    timeout: 15000
+- tapOn:
+    id: 'scan-kind-lab_report'
+- tapOn:
+    id: 'add-upload-file'
+- extendedWaitUntil:
+    visible: '^${DOC}.*'
+    timeout: 30000
+# Android's grid puts a "Preview the file lab-fixture.pdf" badge above the name, and `text:`
+# matches accessibility labels too, so an unanchored pattern taps the badge and opens a viewer
+# instead of handing the file back. The carets anchor the match to the file name itself.
+- waitForAnimationToEnd:
+    timeout: 8000
+- tapOn: '^${DOC}.*'
+- runFlow:
+    when:
+      visible: 'Open'
+    commands:
+      - tapOn: 'Open'
+- extendedWaitUntil:
+    visible:
+      id: 'scan-review'
+    timeout: 180000
+
+# --- Nothing warns while the page is treated as printed ------------------------
+- assertNotVisible:
+    id: 'scan-handwriting-banner'
+- scrollUntilVisible:
+    element:
+      id: 'scan-handwriting-row'
+    direction: DOWN
+    timeout: 20000
+    centerElement: true
+
+# --- The switch raises the warning, and it carries both actions ----------------
+- tapOn:
+    id: 'scan-handwriting-toggle'
+- assertVisible:
+    id: 'scan-handwriting-banner'
+- assertVisible: 'Handwritten report detected'
+- assertVisible: "I've checked everything"
+
+# --- View original shows the page; the warning survives closing it -------------
+- tapOn:
+    id: 'scan-handwriting-view-original'
+- extendedWaitUntil:
+    visible:
+      id: 'scan-original-sheet'
+    timeout: 15000
+# The backdrop is one full-screen Pressable, so its centre sits behind the sheet; tap the dimmed
+# strip at the top instead.
+- tapOn:
+    point: '50%,8%'
+- extendedWaitUntil:
+    notVisible:
+      id: 'scan-original-sheet'
+    timeout: 15000
+- assertVisible:
+    id: 'scan-handwriting-banner'
+
+# --- The gate appears, and dismissing it writes nothing ------------------------
+- tapOn:
+    id: 'save-record'
+- extendedWaitUntil:
+    visible:
+      id: 'scan-save-gate'
+    timeout: 15000
+- assertVisible: 'This page looks handwritten'
+# Tapping the scrim is a dismissal, not "Save anyway" (ADR-067) — the form stays, unsaved.
+# 20% is below iOS's status bar and above the dialog on both platforms.
+- tapOn:
+    point: '50%,20%'
+- extendedWaitUntil:
+    notVisible:
+      id: 'scan-save-gate'
+    timeout: 15000
+- assertVisible:
+    id: 'screen-record-form'
+- assertVisible:
+    id: 'scan-review'
+
+# --- Removing a reading takes its Check chip with it --------------------------
+- scrollUntilVisible:
+    element:
+      id: 'remove-reading-0'
+    direction: DOWN
+    timeout: 20000
+    centerElement: true
+- assertVisible:
+    id: 'check-reading-0'
+- repeat:
+    times: 6
+    commands:
+      - runFlow:
+          when:
+            visible:
+              id: 'remove-reading-0'
+          commands:
+            - tapOn:
+                id: 'remove-reading-0'
+- assertNotVisible:
+    id: 'check-reading-0'
+- assertNotVisible:
+    id: 'remove-reading-0'
+
+# --- Leaving asks first, and only Discard throws the scan away ----------------
+- tapOn: 'Back'
+- extendedWaitUntil:
+    visible: 'Discard this scan?'
+    timeout: 15000
+- tapOn: 'Keep reviewing'
+- extendedWaitUntil:
+    notVisible: 'Discard this scan?'
+    timeout: 15000
+- assertVisible:
+    id: 'screen-record-form'
+- tapOn: 'Back'
+- extendedWaitUntil:
+    visible: 'Discard this scan?'
+    timeout: 15000
+- tapOn: 'Discard'
+- extendedWaitUntil:
+    visible:
+      id: 'snapshot-card'
+    timeout: 30000

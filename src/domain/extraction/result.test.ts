@@ -19,6 +19,7 @@ const result: ExtractionResult = {
     {
       name: { value: 'Amoxicillin', confidence: 0.95, status: 'confident' },
       nameCandidates: [],
+      readAs: null,
       strength: '500 mg',
       form: 'capsule',
       dose: null,

@@ -2035,3 +2035,87 @@ Measured/targeted by: two `scanService` cases (printed page cleared, guessed pag
 proving the prescription fallback is kind-specific on identical lines, three `result.test.ts` cases
 (field default, verdict round-trip, an impossible score refused), one `attachment.test.ts` case for the
 three column states, and one `effectiveHandwriting` case for the override policy.
+
+## ADR-075 The crop step is not built: the owner judged it not worth the complexity
+
+Phase 7's plan included a spike: let the user drag a rectangle over the medicines before recognition,
+crop with `expo-image-manipulator`, and measure whether recognition improves on the handwritten samples.
+
+**Decision: do not build it.** The owner's call on 2 Dec 2026: _"too much complications not worth the
+output."_
+
+**Why that is the right call, recorded so nobody re-opens it by accident.**
+
+1. **It adds a step to every scan to help a minority of them.** On the 18 labelled samples (ADR-071) the
+   engine's problem with handwriting is _word shape_, not framing: a handwritten page that is cropped
+   tightly still returns tokens no dictionary recognises. A crop helps a photographed table with one
+   column of interest, which is not the case this phase exists for.
+2. **It is the riskiest code for the least evidence.** A gesture overlay plus cropping plus a new save
+   path into the attachment pipeline would be the only part of the app whose output cannot be checked
+   from the database: it would have to be judged by eye, sample by sample.
+3. **Nothing depends on it.** The banner, the toggle, the chip policy and the save gate work on whatever
+   lines the engine returns. A tighter crop would not change any of those decisions, and a stronger
+   reader in Phase 9 would not need it either.
+
+**Consequences.** `expo-image-manipulator` stays a dependency for the attachment pipeline (resize, EXIF
+fix) and is not used for a review-screen crop. The samples stay as photographed, which is also what a
+real scan looks like. If a future phase wants a crop, this is the starting point: the measurement that
+decided it is ADR-071, and the same 18 samples are the harness.
+
+## ADR-076 A doubtful drug name is chosen, not guessed: candidate chips beside "As read"
+
+ADR-069 gave the matcher a rule — auto-select only at ≥0.92 with a ≥0.08 lead, otherwise keep the token
+and offer up to three candidates — but nothing displayed those candidates, so a flagged name was a text
+field the user had to retype from a photograph.
+
+**Decision.** Under the name field, the review screen shows **up to three formulary candidates** and one
+**"As read: <token>"** chip. Tapping any of them writes that string into the name field **and confirms
+the row** — it clears the Check chip, because choosing is a stronger statement than ticking a box. The
+candidates and the literal token travel in the draft (`nameCandidates`, `readAs` on the medication row),
+so they survive a kill and they belong to the row, not to a position (ADR-066). A row the matcher had
+nothing to say about shows nothing extra, and a typed row never shows them.
+
+**Why the literal reading is kept among the candidates.** The matcher is sometimes wrong in the
+confident direction, and the only person who can tell is the one holding the paper. "As read" is also
+the honest option when the formulary simply does not carry an Indian brand: the sheet said what it said.
+
+**Consequences.**
+
+- `ExtractedMedication.readAs` carries `match.asRead`; it is optional and the Zod field defaults to
+  `null`, so an older draft still parses.
+- The candidate list is review-time only: it is never written to the `medication` row, which keeps the
+  record free of fuzzy-match noise.
+- `scanPrefill` copies the candidate names (not the scores) and the token into the form row; scores are
+  not the user's business.
+
+Measured/targeted by: two `RecordFormScreen.scan.test.tsx` cases (the chips render; a tap replaces the
+name, clears the chip, and "As read" restores the token) plus the prefill and schema changes they
+exercise.
+
+## ADR-077 A row read from a scan says so, until someone checks it
+
+A save that goes through the gate with "Save anyway" leaves genuine values with no `reviewed_at`, and
+after a week nobody remembers which of them was ever compared with the paper. ADR-065 made
+`reviewed_at` the record of "a human confirmed this"; nothing surfaced the absence.
+
+**Decision.** In the record detail, a **medication or reading** with `source = 'ocr'` and
+`reviewed_at IS NULL` shows the small tag **"Read from a scan, not checked"**. Tapping it stamps
+`reviewed_at` on that row and re-reads the record, so the tag disappears because the database changed.
+The write goes through `records.markReviewed(personId, { kind, id })`, which updates **only** a row that
+person owns and only while it is still unreviewed: provenance is never rewritten, and one person's id
+cannot mark another person's value. `false` means "nothing to stamp", which the screen treats as already
+checked rather than as an error.
+
+**Why a tag and not a banner.** The review screen is where a warning belongs; the detail is where a
+footnote belongs. A value that was never checked is not dangerous on its own — it is _unproven_, and the
+right affordance is one tap, in place, on the row it is about.
+
+**Consequences.**
+
+- Manual rows and confirmed rows are silent: `reviewed_at` is stamped by the form for anything a human
+  touched (ADR-065), so the tag can only ever appear on a scan that was saved unreviewed.
+- The stamp is monotonic — a second tap does nothing — so the detail cannot lie about when a value was
+  first confirmed.
+- Measured/targeted by: two `recordReview.test.ts` cases (stamps the tapped row only, refuses a second
+  stamp and another person's row) and three `UnreviewedTag.test.tsx` cases (shows for scanned and
+  unreviewed only; tapping reports the row; nothing when the screen offers no action).

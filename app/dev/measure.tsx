@@ -46,6 +46,20 @@ function round(value: number | null): number | null {
 }
 
 export default function MeasureScreen() {
+  // Developer-only, and a deep link must not reach it in a release build (owner's answer, 2 Dec
+  // 2026). The guard is a wrapper rather than an early return so the harness's hooks are called in
+  // one order; in a release bundle `__DEV__` is false and the harness never mounts, so nothing runs.
+  if (!__DEV__) {
+    return (
+      <AppScreen title="Measure handwriting">
+        <AppText variant="body">Not available in this build.</AppText>
+      </AppScreen>
+    );
+  }
+  return <MeasureHarness />;
+}
+
+function MeasureHarness() {
   const [rows, setRows] = useState<readonly Row[]>([]);
   const [status, setStatus] = useState('Ready. Tap Run.');
   const [busy, setBusy] = useState(false);

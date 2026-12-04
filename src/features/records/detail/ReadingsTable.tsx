@@ -14,9 +14,12 @@ import {
 } from '@/ui';
 
 import { DetailField } from './DetailField';
+import { UnreviewedTag } from './UnreviewedTag';
 
 export interface ReadingsTableProps {
   readings: readonly TestResultRow[];
+  /** Stamps `reviewed_at` on a row the user has now checked (D9). */
+  onMarkReviewed?: (readingId: string) => void;
 }
 
 const FLAG_TONES: Record<ReadingFlag, BadgeTone> = {
@@ -30,7 +33,7 @@ const FLAG_TONES: Record<ReadingFlag, BadgeTone> = {
  * Lab readings. The flag is always rendered as text ("High", "Low") beside the value — colour
  * is decoration, not the signal.
  */
-export function ReadingsTable({ readings }: ReadingsTableProps) {
+export function ReadingsTable({ readings, onMarkReviewed }: ReadingsTableProps) {
   if (readings.length === 0) return null;
 
   return (
@@ -49,6 +52,12 @@ export function ReadingsTable({ readings }: ReadingsTableProps) {
                 <DetailField
                   label={strings.recordDetail.reference}
                   value={`${reading.refLow ?? '—'}–${reading.refHigh ?? '—'} ${reading.unit}`.trim()}
+                />
+              ) : null}
+              {reading.source === 'ocr' && reading.reviewedAt === null && onMarkReviewed ? (
+                <UnreviewedTag
+                  onPress={() => onMarkReviewed(reading.id)}
+                  testID={`unchecked-reading-${reading.id}`}
                 />
               ) : null}
             </View>

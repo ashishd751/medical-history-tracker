@@ -341,6 +341,16 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
   /** A chip clears the whole row: one tap means "I read this row and it is right". */
   const confirmMedication = (index: number) => confirmKeys(medicationKeysAt(index));
 
+  /**
+   * Choosing a formulary name (or the literal reading back) is both an edit and a confirmation
+   * (ADR-076): the user has just told the app what the medicine is, which is more than a Check chip
+   * asks for.
+   */
+  const pickMedicationName = (index: number, name: string) => {
+    setValue(`medications.${index}.name`, name, { shouldDirty: true, shouldValidate: true });
+    confirmMedication(index);
+  };
+
   const readingKeysAt = (index: number) => keysForRow(readings[index]?.scanKey);
 
   const readingCheck = (index: number) => readingKeysAt(index).some((key) => pending.includes(key));
@@ -683,6 +693,7 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
           checks={scan ? medicationCheck : undefined}
           onConfirmCheck={confirmMedication}
           onRowEdited={confirmMedication}
+          onPickName={pickMedicationName}
         />
         <ReadingsRepeater
           control={control}

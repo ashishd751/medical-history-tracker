@@ -68,6 +68,8 @@ export const extractionResultSchema = z.object({
       nameCandidates: z
         .array(z.object({ name: z.string().min(1), score: z.number().min(0).max(1) }))
         .default([]),
+      // The literal reading, for the "As read" chip; a draft written before it existed has none.
+      readAs: z.string().nullable().default(null),
       strength: z.string().nullable(),
       form: z.string().nullable(),
       dose: z.string().nullable(),

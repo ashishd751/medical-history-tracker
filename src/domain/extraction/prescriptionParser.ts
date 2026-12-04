@@ -209,6 +209,7 @@ export function parseDrugLine(
   return {
     name: nameValue,
     nameCandidates: candidates,
+    readAs: match.asRead,
     strength: strengthMatch ? `${strengthMatch[1]} ${strengthMatch[2]}` : null,
     form: formWord,
     dose: dose?.[1] && dose[2] ? `${dose[1]} ${dose[2].toLowerCase()}` : null,

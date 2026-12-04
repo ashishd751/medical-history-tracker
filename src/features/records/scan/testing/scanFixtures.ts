@@ -50,7 +50,13 @@ export function syntheticExtraction(overrides: Partial<ExtractionResult> = {}): 
     medications: [
       {
         name: { value: 'Syntheticmed', confidence: 0.7, status: 'check' },
-        nameCandidates: [],
+        // What the formulary offered, and the literal token, so the review screen can show chips
+        // (ADR-076). Invented names only.
+        nameCandidates: [
+          { name: 'Syntheticmed A', score: 0.81 },
+          { name: 'Syntheticmed B', score: 0.74 },
+        ],
+        readAs: 'Syntheticrned',
         strength: '500 mg',
         form: 'tablet',
         dose: '1 tablet',

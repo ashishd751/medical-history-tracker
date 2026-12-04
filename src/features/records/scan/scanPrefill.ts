@@ -99,6 +99,12 @@ export function prefillFromExtraction(
       // The row keeps the key its chips are filed under, so deleting a neighbour cannot move them
       // onto the wrong row (ADR-066).
       scanKey: rowScanKey('medication', index),
+      // What the matcher offered, and what the engine literally read, so the review screen can let
+      // the user choose instead of guessing (ADR-076).
+      ...(medication.nameCandidates.length > 0
+        ? { nameCandidates: medication.nameCandidates.map((candidate) => candidate.name) }
+        : {}),
+      ...(medication.readAs ? { readAs: medication.readAs } : {}),
     })),
     readings: extraction.readings.map((reading, index) => ({
       name: reading.name,

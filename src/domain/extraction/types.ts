@@ -75,6 +75,13 @@ export interface ExtractedMedication {
    * the other candidates; empty when the formulary has nothing close, which is not an error.
    */
   readonly nameCandidates: readonly DrugNameCandidate[];
+  /**
+   * The token exactly as the engine read it, for the "As read: …" chip (ADR-076).
+   *
+   * Present whenever the matcher saw the name at all — including when it auto-corrected it — so the
+   * review screen can always offer the literal reading back. `null` for a row the matcher never saw.
+   */
+  readonly readAs?: string | null;
   /** `500 mg`, as printed. */
   readonly strength: string | null;
   /** `tablet`, `capsule`, `syrup`, … in words. */

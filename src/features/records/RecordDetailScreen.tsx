@@ -94,6 +94,21 @@ export function RecordDetailScreen({ recordId }: { recordId: string }) {
 
   const gallery = groupAttachments(attachments, getFileStore());
 
+  /**
+   * "Read from a scan, not checked" → checked (D9, ADR-077).
+   *
+   * The write goes through the repository, which refuses anyone else's row and anything already
+   * stamped; the detail is then re-read so the tag disappears only because the database changed.
+   */
+  const markReviewed = (kind: 'medication' | 'reading', rowId: string) => {
+    const result = requireRepositories().records.markReviewed(id, { kind, id: rowId });
+    if (!result.ok) {
+      setBanner(strings.errors.db);
+      return;
+    }
+    void detail.refetch();
+  };
+
   const shareAttachment = async (attachmentId: string) => {
     const row = attachments.find((attachment) => attachment.id === attachmentId);
     if (!row) return;
@@ -166,8 +181,14 @@ export function RecordDetailScreen({ recordId }: { recordId: string }) {
         />
       ) : null}
 
-      <MedicationList medications={medications} />
-      <ReadingsTable readings={readings} />
+      <MedicationList
+        medications={medications}
+        onMarkReviewed={(rowId) => markReviewed('medication', rowId)}
+      />
+      <ReadingsTable
+        readings={readings}
+        onMarkReviewed={(rowId) => markReviewed('reading', rowId)}
+      />
       <VitalsList measurements={measurements} unitSystem={unitSystem} />
 
       {attachments.length > 0 ? (

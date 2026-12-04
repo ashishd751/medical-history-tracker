@@ -319,6 +319,30 @@ describe('RecordFormScreen in scan review', () => {
     expect(input.medications[0]?.reviewedAt).toBeNull();
   });
 
+  it('offers the formulary candidates and the literal reading under a scanned name (D6)', async () => {
+    await renderForm();
+
+    expect(screen.getByTestId('candidates-0')).toBeOnTheScreen();
+    expect(screen.getByTestId('candidate-0-syntheticmed-a')).toBeOnTheScreen();
+    expect(screen.getByTestId('candidate-0-syntheticmed-b')).toBeOnTheScreen();
+    expect(screen.getByText(strings.recordForm.readAs('Syntheticrned'))).toBeOnTheScreen();
+    // The row starts chipped, because the matcher was not sure.
+    expect(screen.getByTestId('check-medication-0')).toBeOnTheScreen();
+  });
+
+  it('takes a chosen candidate as the name and as a confirmation', async () => {
+    await renderForm();
+
+    await press('candidate-0-syntheticmed-a');
+
+    expect(screen.getByTestId('medication-name-0')).toHaveDisplayValue('Syntheticmed A');
+    // Choosing is more than the Check chip asks for, so the chip goes (ADR-076).
+    expect(screen.queryByTestId('check-medication-0')).toBeNull();
+
+    await press('as-read-0');
+    expect(screen.getByTestId('medication-name-0')).toHaveDisplayValue('Syntheticrned');
+  });
+
   it('asks before discarding the scan and deletes its staged file on confirm', async () => {
     await renderForm();
 

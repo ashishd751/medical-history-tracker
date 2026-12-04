@@ -12,6 +12,8 @@ export interface MedicationsRepeaterProps {
   onConfirmCheck?: (index: number) => void;
   /** Called when the user edits a row, so its chip clears without waiting for a save. */
   onRowEdited?: (index: number) => void;
+  /** Replaces the name with a chosen candidate (ADR-076); the caller also confirms the row. */
+  onPickName?: (index: number, name: string) => void;
 }
 
 /** Add/remove rows of medication. Blank names are dropped by the repository on save. */
@@ -20,6 +22,7 @@ export function MedicationsRepeater({
   checks,
   onConfirmCheck,
   onRowEdited,
+  onPickName,
 }: MedicationsRepeaterProps) {
   const { fields, append, remove } = useFieldArray({ control, name: 'medications' });
 
@@ -27,6 +30,9 @@ export function MedicationsRepeater({
     change(value);
     onRowEdited?.(index);
   };
+
+  /** A testID that survives spaces and capitals in a drug name. */
+  const slug = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
   return (
     <View style={styles.root}>
@@ -58,6 +64,36 @@ export function MedicationsRepeater({
               />
             )}
           />
+          {/*
+            What the formulary offered (ADR-076). A confident correction already replaced the name,
+            so "As read" is the way back to the literal token; a doubtful one left the token in place,
+            so the candidates are the way forward. Either way the tap is a confirmation, and it clears
+            the row's Check chip.
+          */}
+          {(field.nameCandidates?.length ?? 0) > 0 || field.readAs ? (
+            <View style={styles.candidates} testID={`candidates-${index}`}>
+              <AppText variant="caption" color="muted">
+                {strings.recordForm.candidateHint}
+              </AppText>
+              <View style={styles.chipRow}>
+                {(field.nameCandidates ?? []).map((candidate) => (
+                  <AppChip
+                    key={candidate}
+                    label={candidate}
+                    onPress={() => onPickName?.(index, candidate)}
+                    testID={`candidate-${index}-${slug(candidate)}`}
+                  />
+                ))}
+                {field.readAs ? (
+                  <AppChip
+                    label={strings.recordForm.readAs(field.readAs)}
+                    onPress={() => onPickName?.(index, field.readAs ?? '')}
+                    testID={`as-read-${index}`}
+                  />
+                ) : null}
+              </View>
+            </View>
+          ) : null}
           <View style={styles.row}>
             <View style={styles.half}>
               <Controller
@@ -123,5 +159,6 @@ const styles = StyleSheet.create({
   root: { gap: spacing.sm },
   row: { flexDirection: 'row', gap: spacing.sm },
   half: { flex: 1 },
-  chipRow: { alignItems: 'flex-start' },
+  chipRow: { alignItems: 'flex-start', flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  candidates: { gap: spacing.xs },
 });

@@ -265,6 +265,7 @@ export const strings = {
     followUp: 'Follow-up',
     reference: 'Reference range',
     attachments: 'Attachments',
+    notChecked: 'Read from a scan, not checked',
     deleteTitle: 'Delete this record?',
     deleteBody: 'Its medications, readings and vitals are deleted too. This cannot be undone.',
     deleteConfirm: 'Delete record',
@@ -286,6 +287,9 @@ export const strings = {
     condition: 'Condition or diagnosis',
     medications: 'Medications',
     medicationName: 'Name',
+    candidateHint: 'Tap the right name:',
+    /** The literal engine reading, offered back as a chip beside the formulary candidates (ADR-076). */
+    readAs: (token: string) => `As read: ${token}`,
     dose: 'Dose',
     frequency: 'Frequency',
     duration: 'Duration',

@@ -120,7 +120,17 @@ approval. Never start the next phase unprompted.
       authoritative user toggle), **calibrated on the owner's 18 labelled samples** and measured on both
       engines: every sample labelled handwritten is flagged; printed false positives 0/9 on iOS and 3/9 on
       Android. See ADR-071 and `docs/PHASE7-PROGRESS.md` (T9).
-- [ ] Persistent handwriting banner, save gate, candidate chips
+- [x] Persistent handwriting banner, save gate, candidate chips
+      — the detector now runs in the scan pipeline and its verdict lands in `attachment.handwriting_likely`
+      (ADR-074); the review screen shows a strong, non-dismissible handwriting banner with **View
+      original** / **I've checked everything**, an authoritative **Handwritten** switch, a Check chip on
+      **every** pre-filled value while the page is handwritten, and a save gate that opens on an
+      unacknowledged banner or any remaining chip (ADR-074); drug names carry up to three formulary
+      candidates plus **As read: …** (ADR-076), and an unconfirmed scanned row says **“Read from a scan,
+      not checked”** in the record detail until it is tapped (ADR-077). The banner, the switch, the
+      value chips and the gate are verified on **both** platforms (T2); the candidate chips and the
+      detail tag are unit- and component-tested but **not yet walked through on a device** (T3, T4).
+      The crop step was decided against and **not shipped** (ADR-075). See `docs/PHASE7-PROGRESS.md`.
 - [x] Owner-review fixes after the first hands-on session (ADR-073): prescription text is the Rx
       section, weight ignores birth weight, the duplicate-key warning is gone, current medication
       moved from Home to Profile, and a medication can be stopped without deleting its record.

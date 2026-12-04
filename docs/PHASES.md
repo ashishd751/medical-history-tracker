@@ -128,15 +128,24 @@ approval. Never start the next phase unprompted.
       unacknowledged banner or any remaining chip (ADR-074); drug names carry up to three formulary
       candidates plus **As read: …** (ADR-076), and an unconfirmed scanned row says **“Read from a scan,
       not checked”** in the record detail until it is tapped (ADR-077). The banner, the switch, the
-      value chips and the gate are verified on **both** platforms (T2); the candidate chips and the
-      detail tag are unit- and component-tested but **not yet walked through on a device** (T3, T4).
-      The crop step was decided against and **not shipped** (ADR-075). See `docs/PHASE7-PROGRESS.md`.
+      value chips and the gate are verified on **both** platforms (T2), and so are the candidate chips
+      (T3) and the detail tag (T4) — including that the tap replaces the name, clears the row's chip and
+      stamps `reviewed_at`; a Maestro flow walks the banner, the gate, a dismissal that saves nothing,
+      a removed reading's chip and the discard dialog on both platforms (T5, D10). The crop step was
+      decided against and **not shipped** (ADR-075). Vitals printed on a page pre-fill the form and
+      reach the profile on both platforms (A4), and a blood group read from a scan asks before it
+      replaces a stored one — it is now also applied when the profile has none, which the walk-through
+      found was being dropped (ADR-078). See `docs/PHASE7-PROGRESS.md`.
 - [x] Owner-review fixes after the first hands-on session (ADR-073): prescription text is the Rx
       section, weight ignores birth weight, the duplicate-key warning is gone, current medication
       moved from Home to Profile, and a medication can be stopped without deleting its record.
 - [ ] Thresholds tuned on real samples; honest accuracy table in DECISIONS.md
       — detection thresholds are now measured (ADR-071); **field-level accuracy** (drug names, doses,
-      frequencies) still awaits correct answers from the owner.
+      frequencies) is still **not measured**: the answer sheet in `private-samples/LABELS.md` exists, so
+      this is now a matter of running the comparison rather than waiting for data. The formulary's
+      lookup cost was measured (58 ms cold, ~1.2 ms warm, on the development Mac); OCR-per-page and
+      PDF rasterising timings are not recorded by the harness yet. See T8 in
+      `docs/PHASE7-PROGRESS.md` for what each remaining number needs.
 
 ## Phase 8 — Polish and release
 

@@ -58,7 +58,7 @@ review happens (`RecordFormScreen` + `ScanReviewSection`).
 ## 3. Where the repo stands
 
 - Branch **`feat/phase-7-handwriting-ui`** off `main` (`7d53ae8`). **Not pushed, no PR** — the owner does
-  that. Commits:
+  that. Commits (oldest first):
   - `3ab5cd6` checklist renumbered to the handoff's task list, 2 Dec answers, baseline gate.
   - `730859d` **T1/D1b** detector wired into the pipeline, verdict in the draft, `handwriting_likely`
     persisted, ADR-074.
@@ -66,43 +66,46 @@ review happens (`RecordFormScreen` + `ScanReviewSection`).
     (device-verified on both platforms).
   - `494a587` Phase 4/5 closed on the owner's attestation; crop decision recorded.
   - `6206bce` **T3/D6** candidate chips + **T4/D9** detail tag; ADRs 075–077; `dev/measure` gated.
-- Last gate: `typecheck` 0, `lint` 0, `deps:check` 298/735 0 violations, `format:check` clean,
-  **98 suites / 857 tests**. `expo-doctor` reports 3 **pre-existing** patch notices (`expo-router`
-  ~58.0.33→58.0.34 and two more; `package.json` is untouched vs `main`, so it is registry drift).
-- `docs/DECISIONS.md` ends at **ADR-077**; your next new ADR is **ADR-078**.
+  - `8feb265` this handoff (the 2 Dec version).
+  - `59aedeb` **T5/D10** `.maestro/scan/handwriting-review.yaml` + `scripts/make-scan-fixture.mjs`.
+  - `cadae8a` **T6/A5 fix** — a scanned blood group is now written when the profile has none (ADR-078).
+  - `fee4b10` **T9/A7** docs (README, AGENTS, PRIVACY, ARCHITECTURE, TESTING) + the blank-screen ADR-079
+    and its regression test.
+- Last gate (**4 Dec 2026**): `typecheck` 0, `lint` 0, `deps:check` 298/735 0 violations,
+  `format:check` clean, **98 suites / 859 tests**. `expo-doctor` still reports the same 3 **pre-existing**
+  patch notices (`expo` 58.1.0→58.1.1, `expo-file-system`, `expo-router`; `package.json` is untouched vs
+  `main`, so it is registry drift).
+- `docs/DECISIONS.md` ends at **ADR-079**; your next new ADR is **ADR-080**.
 
 ---
 
 ## 4. What is DONE and what is LEFT
 
-**Done** (evidence in `docs/PHASE7-PROGRESS.md`): D1 detection (ADR-071); **D1b** pipeline wiring +
-`handwriting_likely` (both devices wrote 1); **D2** switch, **D3** banner, **D4** chip policy, **D5** gate
-(component tests + device, both platforms); **D6** candidate chips and **D9** detail tag (code + tests, **no
-device run**); **D7** crop decided against (ADR-075, nothing to build); **A8** closed on your attestation.
+**Done** (evidence in `docs/PHASE7-PROGRESS.md`, section "Evidence log — 4 Dec 2026"): D1 detection
+(ADR-071); **D1b** pipeline wiring + `handwriting_likely`; **D2** switch, **D3** banner, **D4** chip
+policy, **D5** gate; **D6** candidate chips and **D9** detail tag — now **device-verified on both
+platforms** (chip replaces the name, clears the row's chip, saves the chosen name; the tag disappears and
+`reviewed_at` becomes a number); **D7** crop decided against; **D10** the Maestro flow, green on both
+devices; **A3/A4** walked on both platforms; **A5** with both answers on Android, plus the defect it
+exposed and its fix (ADR-078); **T2's three open sub-checks** (force-stop banner, toggle on a printed
+page, 360 dp + 1.3 font) ; **A7** docs and **T9** the blank-screen timer (ADR-079). **A8** closed on your
+attestation.
 
 **Left — the work:**
 
-1. **T3 / T4 device verification.** Scan a prescription that yields candidate chips, pick one, save; then
-   open the record and tap **"Read from a scan, not checked"**. Both platforms. Acceptance: the chip
-   replaces the name and clears that row's Check chip; the tag disappears after the tap and `reviewed_at`
-   becomes a number.
-2. **T5 / D10 Maestro flows** for both platforms: banner, gate, gate dismissal, discard dialog, removed
-   reading. Extend `.maestro/scan/upload-and-review.yaml`.
-3. **T6 / A3, A4, A5.** Printed prescription end to end; vitals (BP + weight → "Profile updated" sheet);
-   blood group (dialog; Cancel keeps; Change updates only after the commit).
-4. **T8 / D8 + A6.** Unblocked by the answer sheet in `private-samples/LABELS.md`: per-engine field accuracy
-   for medicine names (exact and top-3), doses, frequencies, before/after D4–D6; the printed accuracy
-   table; measured printed thresholds; OCR time per page; PDF rasterising time; formulary lookup time; a
-   **fresh Android install with no text model** (ML Kit installs through Google Play services, needs a
-   connection once — the app makes no call).
-5. **T9 / A7 docs + root cause.** README, `AGENTS.md`, `docs/PRIVACY.md`, `docs/ARCHITECTURE.md`,
-   `docs/TESTING.md` must cover scanning, the formulary (with Indian-brand provenance), vitals and the
-   handwriting rules; and explain the **iOS blank-screen workaround** in `ScanScreen.tsx`
-   (`router.back()` then `setTimeout(() => router.push('/record/new'), 300)`). If the timer stays, add a
-   regression test and an ADR saying why.
-6. **Three open T2 sub-checks:** banner after a real force-stop; the toggle on a **printed** sample on a
-   device; large-text / 360 dp layout of the new banner, switch, candidate chips and tag.
-7. **T12** final gate + report, then stop. **Do not start Phase 8.**
+1. **T8 / D8 + A6, the only task in the phase that is not done.** The answer sheet in
+   `private-samples/LABELS.md` is what unblocks it. Still missing: per-engine field accuracy (medicine
+   names exact and top-3, doses, frequencies), the printed accuracy table, the measured printed
+   thresholds, **OCR time per page and PDF rasterising time** (the `/dev/measure` harness scores pages but
+   records no timings — add timing fields first), and a **fresh Android install with no ML Kit text
+   model**. Measured so far: the formulary's lookup cost, 58 ms cold and ~1.2 ms warm, in Node on the
+   dev Mac (not a phone).
+2. **T12, as a true final gate**, once T8 lands: re-run `npm run doctor` and produce the phase report.
+   The report in `docs/PHASE7-PROGRESS.md` for 4 Dec is a **status** report and says so.
+3. **A5 on iOS** — one walk-through, same dialog, same branch; not observed there yet.
+4. Optional, not Phase 7 scope: at 360 dp with font scale 1.3 the Home greeting clips and `AppFactGrid`
+   stays two-column, so a wrapped value sits under its neighbour's Check chip (ADR-068's one-column
+   fallback needs a larger scale). Recorded in the T2 evidence row.
 
 ---
 
@@ -246,15 +249,34 @@ session inherits.
 7. **The draft rewrites on a 400 ms debounce** and only when dirty or a scan field changed; give it a
    moment before force-stopping, or the persistence test proves nothing.
 8. **Never run `VACUUM`** — the FTS index is keyed by `record.rowid`.
+9. **Maestro's `text:` also matches accessibility labels, and the first match wins.** Android's
+   DocumentsUI grid has a `Preview the file <name>` badge above each name, so `.*<name>.*` taps the badge
+   and opens a PDF viewer that looks exactly like a slow scan. Anchor it: `^<name>.*`. Keep file names
+   short too — a long name is truncated with an ellipsis the pattern will not match.
+10. **A tap at `50%,6%` never dismisses a dialog on iOS** — that is the status bar. Use `50%,20%`.
+11. **A leftover "Profile updated" sheet swallows every tap.** It survives navigation, so a flow that
+    starts by deep-linking into a record can fail for no visible reason. Dismiss it (`Done`) first.
+12. **The zoomable preview swallows swipes.** On both platforms, scrolling the review card has to start at
+    the right edge (`swipe` from `92%,75%` to `92%,30%`); `scroll`/`scrollUntilVisible` from the centre
+    moves the page barely at all.
+13. **A-format values come from the fixture too.** `scripts/make-scan-fixture.mjs` writes the vitals and
+    the blood group, and its date is **today** on purpose: a backdated record fills the vitals and saves
+    them without ever showing the "Profile updated" sheet.
 
 ---
 
 ## 11. Start here
 
 1. `git status` (clean, branch `feat/phase-7-handwriting-ui`), then `npm run typecheck && npm test` to
-   confirm **98 suites / 857 tests** before touching anything.
-2. Boot both devices, start Metro, relaunch both apps.
-3. **T3 + T4 on Android first** (fastest to drive), then iOS. Record evidence as you go.
-4. Then T5 flows, T6 walk-throughs, T8 measurement, T9 docs, T12 report — one commit each.
+   confirm **98 suites / 859 tests** before touching anything.
+2. **T8 is the only task left.** It is all measurement, no features. Read its entry in
+   `docs/PHASE7-PROGRESS.md` first: the harness records no timings, so the first commit adds
+   `Date.now()` brackets around prepare, rasterise (per page) and recognise (per page) in
+   `app/dev/measure.tsx` and writes them into `report-<engine>.json`. Then run it on both engines with
+   the labelled samples in `Documents/measure/` and transcribe the answer sheet from
+   `private-samples/LABELS.md` into a comparison — aggregate numbers only in any tracked file.
+3. Then the two loose ends: **A5 on iOS** (one walk-through, same dialog) and **T12 as a true final
+   gate** (re-run the five checks plus `npm run doctor`, replace the 4 Dec status report).
+4. Do **not** start Phase 8. The next ADR is **ADR-080**.
 5. If budget runs out again: stop at a clean commit and update this file rather than leaving a half-driven
    session behind.

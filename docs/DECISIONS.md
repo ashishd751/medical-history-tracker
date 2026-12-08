@@ -2272,3 +2272,39 @@ scoring them would have meant inventing truth. These numbers are a floor for a r
 the next measurement can be compared against.
 
 `RECORD_FORM_OPEN_DELAY_MS` and their test together — not to leave a half-workaround behind.
+
+## ADR-081 CI decides Expo version drift from the lockfile, not from Expo's published list
+
+`npx expo-doctor` is a useful tool, and its twenty checks are the first thing a maintainer runs. It
+was also the only red step on an otherwise green pull request (C4): `expo` 58.1.0 against an expected
+`~58.1.1`, `expo-file-system` 58.0.15 against `~58.0.16`, `expo-router` 58.0.33 against `~58.0.34`.
+Nothing in the repository had changed. Expo had published three patches, so the doctor's
+"packages match the versions required by the installed Expo SDK" check began failing against the same
+commit that had passed the week before.
+
+That is a bad gate. A gate has to be a function of the thing being merged; this one was a function of
+Expo's release calendar. Worse, its only lever inside the repository is `expo.install.exclude`, which
+mutes a package rather than fixing it — it would have turned a real mismatch into a silent one forever.
+
+**Decision.**
+
+1. The three packages are upgraded to the versions the SDK asks for (`expo` ~58.1.1,
+   `expo-file-system` ~58.0.16, `expo-router` ~58.0.34), the native projects are regenerated and
+   rebuilt, and the doctor is green (20/20) locally. No exclusion is added to `package.json`.
+2. `scripts/check-expo-versions.mjs` (`npm run versions:check`) becomes the **required** check in CI.
+   It compares every declared package that appears in `expo/bundledNativeModules.json` against the
+   range in that file, and that file ships **inside the installed `expo` package**, so it is pinned by
+   `package-lock.json`. The verdict is a pure function of the lockfile: no network, no clocks, no
+   drift. Downgrading any one package makes it fail (verified by temporarily rewriting
+   `node_modules/expo-file-system/package.json` to 58.0.15 and observing exit code 1).
+3. `expo-doctor` still runs, but on a **weekly schedule and on demand**
+   (`schedule` + `workflow_dispatch`) in an advisory `freshness` job with `continue-on-error: true`.
+   It tells us when a newer patch exists; it cannot turn a pull request red.
+4. `expo` itself is not in `bundledNativeModules.json` (it is the root of the map), so the
+   deterministic check does not verify it; the scheduled doctor job does. The gap is deliberate and
+   recorded here rather than hidden: a root `expo` bump is a deliberate edit that also moves the map.
+
+**Consequences.** A green pull request now means "this code, with this lockfile, works". Finding out
+that Expo shipped a patch is a Monday notification, not a failed merge. When the notification arrives,
+the fix is `npx expo install --check`, a native rebuild, and a device smoke test — the same steps this
+phase performed.

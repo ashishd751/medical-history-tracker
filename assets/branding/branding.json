@@ -1,0 +1,16 @@
+{
+  "option": "F-midnight",
+  "name": "Pulse timeline (midnight)",
+  "androidAdaptiveBackgroundColor": "#141C2C",
+  "splashBackgroundColor": "#141C2C",
+  "splashImageWidth": 200,
+  "files": {
+    "icon.png": "1024x1024 opaque, no rounded corners",
+    "android-icon-foreground.png": "1024 RGBA, artwork in safe zone",
+    "android-icon-background.png": "1024 opaque gradient",
+    "android-icon-monochrome.png": "1024 RGBA white on transparent (themed icon)",
+    "splash-icon.png": "1024 RGBA, artwork in its own colours, shown on splashBackgroundColor",
+    "logo-mark.png": "512 RGBA rounded square",
+    "logo.svg": "editable source"
+  }
+}

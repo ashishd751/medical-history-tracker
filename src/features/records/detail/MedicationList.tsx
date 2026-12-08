@@ -1,6 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 
 import type { MedicationRow } from '@/data';
+import { formatDisplayDate } from '@/lib/dates';
 import {
   AppBadge,
   AppCard,
@@ -34,6 +35,11 @@ export function MedicationList({ medications, onMarkReviewed }: MedicationListPr
               .filter((part) => part.length > 0)
               .join(' · ') || strings.common.none}
           </AppText>
+          {medication.endOn ? (
+            <AppText variant="caption" color="muted">
+              {strings.recordForm.medicationUntil(formatDisplayDate(medication.endOn))}
+            </AppText>
+          ) : null}
           <AppBadge label={medicationStatusLabel(medication.status)} tone="neutral" />
           {medication.source === 'ocr' && medication.reviewedAt === null && onMarkReviewed ? (
             <UnreviewedTag

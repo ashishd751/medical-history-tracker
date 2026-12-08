@@ -35,8 +35,11 @@ done <<<"$staged"
 # prints the line number, never the term, so the guard cannot become the leak.
 denylist="private-samples/.denylist"
 if [ -f "$denylist" ]; then
+  # `denylist-allow` is the one documented exception (ADR-086): a staged line carrying that marker
+  # is skipped, so the owner's own name may appear in the About credit and nowhere else.
   added=$(git diff --cached -U0 --text -- . ':(exclude)private-samples' \
-    | grep -E '^\+' | grep -vE '^\+\+\+' || true)
+    | grep -E '^\+' | grep -vE '^\+\+\+' \
+    | grep -vF 'denylist-allow' || true)
   number=0
   while IFS= read -r raw || [ -n "$raw" ]; do
     number=$((number + 1))

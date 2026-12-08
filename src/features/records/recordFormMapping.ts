@@ -129,6 +129,7 @@ export function toRecordInput(
         frequency: medication.frequency,
         duration: medication.duration,
         startOn: values.date,
+        endOn: medication.endOn.trim() || null,
         ...(medication.source ? { source: medication.source } : {}),
         // Only a scanned row can be "unreviewed"; a typed row is its own review.
         ...(provenance && medication.source === 'ocr'
@@ -192,6 +193,7 @@ export function toFormValues(
       dose: medication.dose,
       frequency: medication.frequency,
       duration: medication.duration,
+      endOn: medication.endOn ?? '',
       source: medication.source,
     })),
     readings: detail.readings.map((reading) => ({

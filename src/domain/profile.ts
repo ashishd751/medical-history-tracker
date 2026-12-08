@@ -16,6 +16,8 @@ import type { BloodType, BmiPreset, MedicationStatus } from './vocabulary';
 export interface ProfileMedication {
   readonly id: string;
   readonly name: string;
+  /** `YYYY-MM-DD` the course ends, or `null` (P7). Shown as "until …" in the profile list. */
+  readonly endOn: string | null;
 }
 
 export interface ProfileBloodPressure {

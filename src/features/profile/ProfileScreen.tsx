@@ -61,6 +61,16 @@ const HISTORY_LIMIT = 20;
  * replaced without confirmation (ADR-044), and a measurement that came from a record is edited
  * there rather than here (ADR-045).
  */
+/**
+ * A current medication's chip label: the name, plus the course's end date when it has one (P7), so
+ * "until 12/01/2027" is visible without opening anything.
+ */
+function medicationChipLabel(medication: { name: string; endOn: string | null }): string {
+  if (!medication.endOn) return medication.name;
+  const until = strings.recordForm.medicationUntil(formatDisplayDate(medication.endOn));
+  return `${medication.name} · ${until}`;
+}
+
 export function ProfileScreen() {
   const { personId, unitSystem, bmiPreset, refresh } = useSession();
   const { colors } = useAppTheme();
@@ -323,7 +333,7 @@ export function ProfileScreen() {
               // the name made React warn about duplicate children (owner's report, 1 Dec).
               <AppChip
                 key={medication.id}
-                label={medication.name}
+                label={medicationChipLabel(medication)}
                 onPress={() => setStopping(medication)}
                 testID={`stop-medication-${medication.id}`}
               />
@@ -349,7 +359,7 @@ export function ProfileScreen() {
           {medications.map((medication) => (
             <AppChip
               key={medication.id}
-              label={medication.name}
+              label={medicationChipLabel(medication)}
               onPress={() => {
                 setShowAllMedications(false);
                 setStopping(medication);

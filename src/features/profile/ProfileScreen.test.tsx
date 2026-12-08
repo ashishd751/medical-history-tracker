@@ -377,8 +377,8 @@ describe('ProfileScreen add measurement', () => {
             snapshot: () => ({
               ...snapshot,
               medications: [
-                { id: 'med-1', name: 'Synthetic Metformin' },
-                { id: 'med-2', name: 'Synthetic Amoxicillin' },
+                { id: 'med-1', name: 'Synthetic Metformin', endOn: null },
+                { id: 'med-2', name: 'Synthetic Amoxicillin', endOn: null },
               ],
             }),
           },

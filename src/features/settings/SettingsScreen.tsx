@@ -74,6 +74,14 @@ export function SettingsScreen() {
         <AppText variant="caption" color="muted">
           {strings.settings.drugNamesSource}
         </AppText>
+        <AppText
+          variant="caption"
+          color="muted"
+          accessibilityLabel={strings.settings.creditLineLabel}
+          testID="about-credit"
+        >
+          {strings.settings.creditLine}
+        </AppText>
       </AppCard>
 
       <AppText variant="caption" color="muted">

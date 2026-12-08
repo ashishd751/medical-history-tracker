@@ -291,9 +291,15 @@ export const strings = {
     candidateHint: 'Tap the right name:',
     /** The literal engine reading, offered back as a chip beside the formulary candidates (ADR-076). */
     readAs: (token: string) => `As read: ${token}`,
+    /** A medication's optional end date, shown under its dose line (P7). */
+    medicationUntil: (date: string) => `until ${date}`,
     dose: 'Dose',
     frequency: 'Frequency',
     duration: 'Duration',
+    /** Optional course end date (P7). */
+    endDate: 'End date (optional)',
+    endBeforeStart: 'The end date cannot be before the record date.',
+    endDateInvalid: 'Choose a valid end date.',
     prescription: 'Prescription text',
     readings: 'Test readings',
     readingName: 'Test',
@@ -437,6 +443,16 @@ export const strings = {
     privacyBody: 'Your records stay on this phone. No account, no analytics, no ads.',
     drugNamesSource:
       'Drug names: RxNorm (U.S. National Library of Medicine, public domain) and Indian brand names (MIT). Scanning runs on this device.',
+    /**
+     * The owner's credit line (P12). The exact text is a contract: capitalisation, the emoji heart
+     * (U+2764 U+FE0F) and the spelling all come from the owner's request, and `strings.test.ts`
+     * asserts them. `denylist-allow` marks this single line as the documented exception to the
+     * real-identifier rule: the pre-commit hook skips staged lines carrying that marker, so the
+     * owner's own name can appear in the credit and nowhere else (ADR-086).
+     */
+    creditLine: 'Made with ❤️ by Ashish Deshpande', // denylist-allow: owner-requested credit (P12)
+    /** What a screen reader says instead of the emoji's name. */
+    creditLineLabel: 'Made with love by Ashish Deshpande',
   },
   units: {
     cm: 'cm',

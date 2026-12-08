@@ -16,6 +16,11 @@ export interface AppTextProps {
   style?: StyleProp<TextStyle>;
   /** For screen readers when the text is a heading. */
   accessibilityRole?: 'header' | 'text' | undefined;
+  /**
+   * What a screen reader says instead of the visible text. Used where the visible string contains
+   * something a reader would spell out — the emoji heart in the About credit is the first case (P12).
+   */
+  accessibilityLabel?: string | undefined;
   testID?: string;
 }
 
@@ -46,6 +51,7 @@ export function AppText({
   maxFontSizeMultiplier,
   style,
   accessibilityRole,
+  accessibilityLabel,
   testID,
 }: AppTextProps) {
   const { colors } = useAppTheme();
@@ -54,6 +60,7 @@ export function AppText({
       numberOfLines={numberOfLines}
       maxFontSizeMultiplier={maxFontSizeMultiplier}
       accessibilityRole={accessibilityRole}
+      accessibilityLabel={accessibilityLabel}
       testID={testID}
       style={[typography[variant], { color: resolveColor(color, colors), textAlign: align }, style]}
     >

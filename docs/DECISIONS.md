@@ -2308,3 +2308,48 @@ mutes a package rather than fixing it — it would have turned a real mismatch i
 that Expo shipped a patch is a Monday notification, not a failed merge. When the notification arrives,
 the fix is `npx expo install --check`, a native rebuild, and a device smoke test — the same steps this
 phase performed.
+
+## ADR-082 The release APK keeps `INTERNET`, and drops only the dev overlay permission
+
+The release manifest of a private app whose promise is "no network calls" should ideally ask for no
+network permission at all. This ADR records what was measured, not what was hoped.
+
+**What the release manifest contained before this phase.** `INTERNET` and `SYSTEM_ALERT_WINDOW` came
+from Expo's generated `main` manifest (both exist for the dev client's Metro connection and its
+floating overlay); `ACCESS_NETWORK_STATE` came from `expo-image` and ML Kit. `CAMERA` and
+`RECORD_AUDIO` were already removed by `expo-image-picker`'s `cameraPermission: false` /
+`microphonePermission: false` and verified absent with `aapt2 dump permissions`.
+
+**What was tried.** A Gradle build-type override (`android/app/src/release/AndroidManifest.xml`,
+written by `plugins/withReleaseManifest.js` because `android/` is generated) removed `INTERNET`,
+`ACCESS_NETWORK_STATE` and `SYSTEM_ALERT_WINDOW` for the release variant only, so the debug dev client
+kept working — `android.blockedPermissions` was rejected for exactly that reason. The rebuild verified
+clean with `aapt2 dump permissions`: no `INTERNET`. Then the release APK was installed on the Android
+emulator and the Phase 7 scan flow was run with Metro stopped. It failed at the review step, and the
+screen said, in our own words, _"The text reader is not ready on this device yet. Connect to the
+internet once, then try again."_ The device had a working connection. The debug build — which has
+`INTERNET` — had completed the same flow minutes earlier on the same emulator.
+
+**Why.** ML Kit's on-device text recognition is the _unbundled_ variant: the text model is delivered
+through Google Play services on first use, and the download is attributed to the app's uid. Without
+`INTERNET` the app cannot start that delivery at all, so the model never becomes available on any
+device, ever — not "needs one connection", but "can never be enabled". ADR-080 already documented the
+one-time fetch; this phase discovered that the permission is its precondition.
+
+**Decision.** `INTERNET` stays in the release build. `SYSTEM_ALERT_WINDOW` is removed (it is a dev
+overlay permission with no release purpose) and `ACCESS_NETWORK_STATE` stays because ML Kit's
+availability check consults connectivity. The written promise changes from "the app cannot use the
+network" to **"the app makes no network calls of its own; the only network activity it can trigger is
+the one-time download of the Android text-recognition model, performed by Google Play services, with
+no medical data in it."** `docs/PRIVACY.md` and the family guide carry that sentence.
+
+**What this costs and what would remove it.** The trade-off is real: a permission that cannot be
+demonstrated away. The only way to drop it is to bundle the model, which means swapping
+`play-services-mlkit-text-recognition` for `com.google.mlkit:text-recognition` in the Android build —
+a native dependency change that expo-ai-kit's own Gradle configuration owns, and one that would add
+roughly 4 MB and need its own accuracy re-measurement. It is recorded here as the follow-up, not
+smuggled in with a permission edit.
+
+**Evidence kept in the release audits (R7).** `aapt2 dump permissions` on the final APK; the scan flow
+passing on the release build with the network available; every other feature passing with the device
+in airplane mode, which is the state that matters for the promise.

@@ -18,6 +18,10 @@ while IFS= read -r f; do
       echo "✖ Blocked: '$f' looks like signing material or a private key."
       fail=1
       ;;
+    *.apk | *.aab | *.ipa)
+      echo "✖ Blocked: '$f' is a built release artifact; artifacts are never committed."
+      fail=1
+      ;;
     *.zip)
       echo "✖ Blocked: '$f' is an archive; backups contain real medical data."
       fail=1

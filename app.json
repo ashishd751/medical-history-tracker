@@ -25,6 +25,8 @@
     },
     "plugins": [
       "expo-router",
+      "./plugins/withReleaseManifest.js",
+      "./plugins/withMlKitKeepRules.js",
       [
         "expo-splash-screen",
         {

@@ -19,7 +19,7 @@ unticked with a note under it. This file is updated **in the same commit as the 
 
 - [x] **T0** Branch + this file + baseline gate + commit
 - [x] **T1** CI green: three Expo patch upgrades, native rebuild, `expo-doctor` 20/20, CI-stability decision
-- [ ] **T2** Release pipeline early: Android APK + iOS Release-simulator build, clean install, smoke, fix release-only defects
+- [x] **T2** Release pipeline early: Android APK + iOS Release-simulator build, clean install, smoke, fix release-only defects
 - [ ] **T3** Hygiene: C5, C6, C7
 - [ ] **T4** P6 branding (icon, splash, AppLogo, docs/ASSETS.md, ADR)
 - [ ] **T5** P1 Records table view
@@ -82,6 +82,22 @@ advisory job (ADR-081). The real CI run happens when the owner pushes — nothin
 GitHub Actions. Stale flow found during the scan smoke: `.maestro/scan/upload-and-review.yaml` taps
 `lab-3page.pdf`, which `scripts/make-scan-fixture.mjs` no longer produces, so the flow fails at the
 system file picker rather than in the app. Queued for T3.
+
+| T2 | _this commit_ | `./gradlew :app:assembleRelease` (4 ABIs); `xcodebuild -configuration Release -sdk iphonesimulator`; `adb install -r`; `xcrun simctl install`; `aapt2 dump permissions` / `badging`; `apksigner verify --print-certs`; Maestro scan + backup flows on the release APK with Metro stopped; iOS onboarding/Home screenshots | Both release builds succeed and start with **no Metro and no dev UI**. **Two release-only defects found and fixed.** (1) R8 (`android.enableMinifyInReleaseBuilds=true` in the generated `gradle.properties`) stripped ML Kit's reflective registrars — logcat: `NoSuchMethodException: com.google.mlkit.vision.text.internal.TextRegistrar.<init>` — so **every scan on a release build reported "The text reader is not ready on this device yet"** while the debug build worked. Fixed with keep rules from `plugins/withMlKitKeepRules.js`; the Phase 7 scan flow then passed on the release APK with Metro killed. (2) The release manifest carried `SYSTEM_ALERT_WINDOW` (dev overlay); removed for the release variant only by `plugins/withReleaseManifest.js`. `INTERNET` was also removed and that **broke ML Kit model delivery** (same "not ready" screen with a working connection), so it stays — see ADR-082. `CAMERA`/`RECORD_AUDIO` absent from the APK (verified). Dev route `medicalhistory://dev/measure` on the release build shows "Measure handwriting / Not available in this build" (the `__DEV__` gate holds). |
+
+**T2 notes (other findings).**
+
+- The release app is **not debuggable**, so `adb run-as` no longer reads its database; evidence on
+  release builds has to come from the app's own backup/export. Recorded in `docs/TESTING.md` (T14).
+- The release APK is ~190 MB (four ABIs, `armeabi-v7a,arm64-v8a,x86,x86_64`); a single-ABI or AAB
+  build would be far smaller. To be revisited in R2 with the size measured, not assumed.
+- `.maestro/records/create-manual.yaml` starts with `openLink: ${EXPO_URL}`, so the dev flows cannot
+  run against a release build; R6 needs `.maestro/release/` flows that only launch by app id.
+- Installing the release APK over the dev build with the same debug key kept the emulator's data
+  (Home still showed the existing person), which is the expected same-signature behaviour.
+- The iOS simulator's app data was cleared by a dev flow's `clearState` before this was noticed; the
+  pre-phase database was copied to `/tmp/mht-safety/` first and the device is restored at the end
+  (recorded in the final report).
 
 ## 4. Traceability status
 

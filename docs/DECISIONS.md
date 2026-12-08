@@ -2430,3 +2430,65 @@ the artwork on the same colour. **Not verified here:** the squircle mask (the Pi
 available emulator exposes only its default mask) and the Android 13+ themed-icon rendering — the
 monochrome layer is generated and packaged, but the launcher on this image does not draw themed icons,
 so that acceptance stays open for a physical phone.
+
+## ADR-086 The About credit line is the one sanctioned exception to the denylist
+
+The owner asked for `Made with ♥️ by Ashish Deshpande` as the last line of the About card. That is the
+owner's own name, and the pre-commit guard (`scripts/check-staged-secrets.sh`) rejects any staged line
+containing a term from the git-ignored `private-samples/.denylist` — which on the owner's machine is
+likely to contain exactly that name, because it is the name on the real reports.
+
+**Two things were refused.** Deleting the term from the denylist (it protects far more than this
+line, and a name is what would leak next), and bypassing the hook with `--no-verify` (a guard that is
+sometimes bypassed stops being a guard).
+
+**Decision.** The guard skips a staged added line whose text contains the marker `denylist-allow`.
+Exactly one line in the repository carries it: the `creditLine` entry in `src/ui/strings.ts`, with a
+comment naming this decision. Everything else is unchanged, so the owner's name on any other line —
+in a doc, a test, a commit message, a comment — is still rejected.
+
+**Why a marker and not a path allowlist.** A path allowlist would blind the guard to the whole file,
+and `strings.ts` is a file that a future session could easily paste a real clinic name into. A line
+marker keeps the exception as narrow as the request.
+
+**Proof, run with a temporary denylist containing the owner's name** (the real denylist does not exist
+on this machine, and the temporary one was deleted afterwards):
+`printf 'credit: Made with … by <name> # denylist-allow\n' > docs/_probe_allow.md` staged → **exit 0**;
+`printf 'leak: <name> was here\n' > docs/_probe_leak.md` staged → **exit 1**, "term #1". Both probe
+files were removed after the test.
+
+**The line itself** is pinned by `src/ui/strings.test.ts`: the exact string with codepoints
+`U+2764 U+FE0F` (the emoji heart; an earlier attempt used `U+2665` and the test caught it), and an
+`accessibilityLabel` of "Made with love by Ashish Deshpande" so a screen reader says words rather than
+an emoji name.
+
+## ADR-087 The medication end date is editable, validated against the record date, and shown everywhere
+
+The "current medication" rule (a medication is current when `status = 'ongoing'` and its `end_on` is
+empty or today-or-later) has existed since Phase 3, and `medication.end_on` has been a column and part
+of every backup since then — but **no screen could set it**. The only way a course ended was the
+Profile's "stop" action, which writes today's date. A prescription for a five-day course therefore
+looked current forever. Phase 7's device check wrote the value straight into SQLite to prove the rule,
+which is a test, not a product.
+
+**Decision.**
+
+1. Each medication row in the record form gains an optional **End date** field, using `AppDateField`
+   so the picker is the same native one every other date uses and the value is shown as `DD/MM/YYYY`.
+2. The value is written on the medication row as `end_on`, and **`start_on` stays the record's date**.
+   Adding a second date field to the row would let a user describe a course that started before the
+   record exists, which the record model has no place for; the record date is the honest start.
+3. **Validation lives in the form schema**, not in the repository: an end date earlier than the record
+   date is refused with "The end date cannot be before the record date." at that field. Without it the
+   medication would be saved and then silently vanish from the current list, which is worse than a
+   visible error.
+4. The date is shown in the record detail (`until DD/MM/YYYY` under the dose line) and in the Profile's
+   current-medication chips (`Name · until DD/MM/YYYY`), because the whole point of an end date is
+   knowing when the course stops.
+5. `ProfileMedication` gained `endOn`, populated by `profileRepository`. The domain type is the only
+   thing the profile screen sees, so the value has to travel with it; the alternative — a second query
+   in the screen — would break the "screens do not query" rule.
+
+**Tests.** `recordFormSchema.medicationEnd.test.ts` covers the empty case, an end date on and after the
+record date, one before it (asserting both the message and the field path), a non-date, and the mapping
+to `null`/ISO. The backup drift test stays green because the column predates the phase.

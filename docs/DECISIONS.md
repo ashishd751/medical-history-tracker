@@ -2393,3 +2393,40 @@ asked for a `LICENSE` and for a licences screen (question 5), so both exist:
 **Assumption, stated for confirmation.** The hand-off asked _whether_ the repository should have a
 licence, not _which_. MIT is this session's choice; if the owner prefers "all rights reserved" the
 change is one file and one ADR amendment, and nothing in the app depends on it.
+
+## ADR-085 The app wears its own mark, and the palette comes from the logo set
+
+Until this phase the launcher icon, the adaptive-icon layers and the splash were **Expo's template
+artwork**: recognisably not this app, on the owner's phone and on every family phone. A release cannot
+ship someone else's logo.
+
+**Decision.** The logo set the owner chose ("Pulse timeline", option `F-midnight`, commit `9a4e721`)
+is the single source, and its own manifest `assets/branding/branding.json` is the source of truth for
+the numbers: adaptive background `#141C2C`, splash background `#141C2C`, splash image width 200. The
+six PNGs it ships are used exactly where their own descriptions say (1024 opaque icon, adaptive
+foreground inside the safe zone, adaptive background gradient, white-on-transparent monochrome for
+Android 13+ themed icons, RGBA splash artwork, 512 rounded-square mark), and `assets/branding/logo.svg`
+stays as the editable source. `docs/ASSETS.md` records the provenance.
+
+**Why the splash image width is 200 and not the old 76.** The template value suited a small glyph; the
+new artwork is a wide pulse waveform plus a timeline, and at 76 pt it reads as a squiggle. 200 pt is
+what the set itself specifies, and it is the value the owner's design tool used.
+
+**Why `AppLogo` exists.** Onboarding step 1 and the About card need the mark as an image, and `src/ui`
+is the only layer allowed to touch rendering components: a feature may not import `expo-image`
+directly (dependency-cruiser enforces the layer). `AppLogo` takes one `size`, imports
+`assets/images/logo-mark.png` with an **ES import** (the repository forbids `require`, so
+`src/types/assets.d.ts` declares the Metro asset module) and carries an accessibility label from
+`strings` so a screen reader is not read an unnamed image.
+
+**Removed.** `assets/expo.icon/` and `assets/images/favicon.png` were deleted after a repository-wide
+search found no reference — the first is Expo's template icon source, the second is a web-only asset in
+an Android/iOS-only app.
+
+**Verified on the release builds.** Android: the generated `mipmap-*/ic_launcher.webp` is the new mark
+on the midnight gradient, the launcher renders it under its circular mask, and the cold-start splash
+shows the artwork on `#141C2C`. iOS: the home-screen icon is the new mark and the launch splash shows
+the artwork on the same colour. **Not verified here:** the squircle mask (the Pixel launcher on the
+available emulator exposes only its default mask) and the Android 13+ themed-icon rendering — the
+monochrome layer is generated and packaged, but the launcher on this image does not draw themed icons,
+so that acceptance stays open for a physical phone.

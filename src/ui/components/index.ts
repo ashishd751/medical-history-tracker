@@ -12,6 +12,7 @@ export { AppEmptyState, type AppEmptyStateProps } from './AppEmptyState';
 export { type AppFact, AppFactGrid, type AppFactGridProps } from './AppFactGrid';
 export { AppField, type AppFieldProps } from './AppField';
 export { AppListRow, type AppListRowProps } from './AppListRow';
+export { AppLogo, type AppLogoProps } from './AppLogo';
 export { AppReminderCard, type AppReminderCardProps } from './AppReminderCard';
 export { AppScreen, type AppScreenProps } from './AppScreen';
 export { AppSectionHeader, type AppSectionHeaderProps } from './AppSectionHeader';

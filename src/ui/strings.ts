@@ -7,6 +7,7 @@ export const strings = {
     name: 'Medical History',
     disclaimer: 'Informational only, not medical advice.',
     offline: 'All data stays on this device.',
+    logoLabel: 'Medical History logo',
   },
   common: {
     save: 'Save',
@@ -431,8 +432,9 @@ export const strings = {
     bmiHint: 'Ask a clinician which reference applies to you.',
     about: 'About',
     version: 'Version',
+    build: 'build',
     privacy: 'Privacy',
-    privacyBody: 'No account, no network, no analytics. Data stays in this app.',
+    privacyBody: 'Your records stay on this phone. No account, no analytics, no ads.',
     drugNamesSource:
       'Drug names: RxNorm (U.S. National Library of Medicine, public domain) and Indian brand names (MIT). Scanning runs on this device.',
   },

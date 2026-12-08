@@ -3,7 +3,15 @@ import Constants from 'expo-constants';
 import { requireRepositories } from '@/data';
 import { BMI_PRESETS, type BmiPreset, UNIT_SYSTEMS, type UnitSystem } from '@/domain';
 import { useSession } from '@/lib/session';
-import { AppCard, AppChoiceGrid, AppScreen, AppSectionHeader, AppText, strings } from '@/ui';
+import {
+  AppCard,
+  AppChoiceGrid,
+  AppLogo,
+  AppScreen,
+  AppSectionHeader,
+  AppText,
+  strings,
+} from '@/ui';
 
 const UNIT_LABELS: Record<UnitSystem, string> = {
   metric: strings.settings.unitsMetric,
@@ -17,6 +25,12 @@ const PRESET_LABELS: Record<BmiPreset, string> = {
 
 const UNIT_OPTIONS = UNIT_SYSTEMS.map((value) => ({ value, label: UNIT_LABELS[value] }));
 const PRESET_OPTIONS = BMI_PRESETS.map((value) => ({ value, label: PRESET_LABELS[value] }));
+
+/** Version and build come from the app config, so About can never disagree with the artifact. */
+const appVersion = Constants.expoConfig?.version ?? '—';
+const appBuild = String(
+  Constants.expoConfig?.ios?.buildNumber ?? Constants.expoConfig?.android?.versionCode ?? '—',
+);
 
 /** Units, BMI reference and the privacy statement. */
 export function SettingsScreen() {
@@ -51,13 +65,11 @@ export function SettingsScreen() {
       </AppText>
 
       <AppSectionHeader title={strings.settings.about} />
-      <AppCard>
-        <AppText variant="label">{`${strings.settings.version} ${Constants.expoConfig?.version ?? '—'}`}</AppText>
+      <AppCard testID="about-card">
+        <AppLogo size={56} />
+        <AppText variant="label">{`${strings.settings.version} ${appVersion} (${strings.settings.build} ${appBuild})`}</AppText>
         <AppText variant="body" color="muted">
           {strings.settings.privacyBody}
-        </AppText>
-        <AppText variant="caption" color="muted">
-          {strings.app.offline}
         </AppText>
         <AppText variant="caption" color="muted">
           {strings.settings.drugNamesSource}

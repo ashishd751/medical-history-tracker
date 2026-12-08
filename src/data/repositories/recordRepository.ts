@@ -5,7 +5,7 @@
  * transaction: a partial save would leave a lab report with half its readings. Transactions use
  * synchronous callbacks deliberately (ADR-020) — an async callback commits before it throws.
  */
-import { and, asc, desc, eq, gte, inArray, lte, type SQL, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, lte, type SQL, sql } from 'drizzle-orm';
 
 import type {
   DataSource,
@@ -151,6 +151,17 @@ export interface RecordRepository {
   /** One page of the timeline, plus whether another page exists (ADR-024). */
   listPage(personId: string, filter: RecordFilter, limit: number, offset: number): RecordPage;
   recent(personId: string, limit?: number): RecordSummary[];
+  /**
+   * Stamps `reviewed_at` on one scanned row a human has now looked at (D9, ADR-077).
+   *
+   * Only a row this person owns, and only one that is still unreviewed: provenance must not be
+   * rewritten, and a record's value must never be marked checked through someone else's id. `false`
+   * means there was nothing to stamp, which the detail screen reads as "already checked".
+   */
+  markReviewed(
+    personId: string,
+    target: { readonly kind: 'medication' | 'reading'; readonly id: string },
+  ): Result<boolean, AppError>;
   /** Total matches for the filters, using the same predicate as the list (ADR-024). */
   count(personId: string, filter?: RecordFilter): number;
   /** Cascades to medications, readings and attachments; returns the files to delete. */
@@ -484,6 +495,45 @@ export function createRecordRepository(
         .where(and(...filterConditions(personId, filter)))
         .get();
       return Number(row?.n ?? 0);
+    },
+
+    markReviewed(personId, target) {
+      try {
+        const now = deps.now();
+        const changed =
+          target.kind === 'medication'
+            ? db
+                .update(medication)
+                .set({ reviewedAt: now })
+                .where(
+                  and(
+                    eq(medication.id, target.id),
+                    eq(medication.personId, personId),
+                    isNull(medication.reviewedAt),
+                  ),
+                )
+                .run().changes
+            : db
+                .update(testResult)
+                .set({ reviewedAt: now })
+                .where(
+                  and(
+                    eq(testResult.id, target.id),
+                    isNull(testResult.reviewedAt),
+                    inArray(
+                      testResult.recordId,
+                      db
+                        .select({ id: record.id })
+                        .from(record)
+                        .where(eq(record.personId, personId)),
+                    ),
+                  ),
+                )
+                .run().changes;
+        return ok(changed > 0);
+      } catch (error) {
+        return err(appError('DB_FAILURE', 'Could not mark the row as checked.', error));
+      }
     },
 
     remove(personId, recordId) {

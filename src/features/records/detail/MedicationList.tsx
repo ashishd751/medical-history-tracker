@@ -11,12 +11,16 @@ import {
   strings,
 } from '@/ui';
 
+import { UnreviewedTag } from './UnreviewedTag';
+
 export interface MedicationListProps {
   medications: readonly MedicationRow[];
+  /** Stamps `reviewed_at` on a row the user has now checked (D9). */
+  onMarkReviewed?: (medicationId: string) => void;
 }
 
 /** Medications attached to a record, with the dose/frequency line the form collected. */
-export function MedicationList({ medications }: MedicationListProps) {
+export function MedicationList({ medications, onMarkReviewed }: MedicationListProps) {
   if (medications.length === 0) return null;
 
   return (
@@ -31,6 +35,12 @@ export function MedicationList({ medications }: MedicationListProps) {
               .join(' · ') || strings.common.none}
           </AppText>
           <AppBadge label={medicationStatusLabel(medication.status)} tone="neutral" />
+          {medication.source === 'ocr' && medication.reviewedAt === null && onMarkReviewed ? (
+            <UnreviewedTag
+              onPress={() => onMarkReviewed(medication.id)}
+              testID={`unchecked-medication-${medication.id}`}
+            />
+          ) : null}
         </AppCard>
       ))}
     </View>

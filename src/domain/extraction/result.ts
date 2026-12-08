@@ -68,6 +68,8 @@ export const extractionResultSchema = z.object({
       nameCandidates: z
         .array(z.object({ name: z.string().min(1), score: z.number().min(0).max(1) }))
         .default([]),
+      // The literal reading, for the "As read" chip; a draft written before it existed has none.
+      readAs: z.string().nullable().default(null),
       strength: z.string().nullable(),
       form: z.string().nullable(),
       dose: z.string().nullable(),
@@ -78,6 +80,16 @@ export const extractionResultSchema = z.object({
     }),
   ),
   rxText: z.string().nullable().optional(),
+  // `.default(null)` keeps a draft or archive written before the verdict existed parseable: the
+  // review screen then trusts the user's toggle alone (ADR-074).
+  handwriting: z
+    .object({
+      likely: z.boolean(),
+      score: z.number().min(0).max(1),
+      reasons: z.array(z.string()),
+    })
+    .nullable()
+    .default(null),
   text: z.string(),
 });
 

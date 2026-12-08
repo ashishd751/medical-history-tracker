@@ -26,7 +26,23 @@ The app makes no network calls, with one exception you must explicitly enable:
 The development build uses a local Metro server over your LAN while you are developing. Release
 builds do not contain or call Metro.
 
-## Device backups
+## Scanning
+
+The OCR runs **on the device**. `expo-image-picker` and `expo-document-picker` hand the file to the app,
+`expo-image-manipulator` downsizes the photo, and the platform engine reads it: Apple's Vision
+framework on iOS, Google's ML Kit on Android. No image, page or recognised word is sent anywhere — the
+only network activity anywhere near this feature is the **Google Play services module installer** doing
+its own one-time download of the ML Kit text model, which is the operating system's job, not the app's
+call, and happens once per device.
+
+What the scan produces is stored **on the device**, like everything else: the pre-filled values live in a
+draft inside the SQLite database until you save, the page you scanned becomes an attachment in
+`attachments/`, and the text the engine read is kept on that attachment's row (`ocr_text`) so the
+original can be checked later without running OCR again. Deleting the record deletes its file.
+
+Handwriting reads badly, and the app says so: a page the engine's own signals call handwritten raises a
+warning that cannot be dismissed, and cannot be saved past without acknowledging it. That warning is
+in-app text; the app never uses a notification.
 
 - **Android:** auto-backup is disabled (`android.allowBackup = false`). Google does not receive a copy.
 - **iOS:** the app's files are not excluded from iCloud device backup by the OS, so an _encrypted

@@ -9,6 +9,7 @@ import { attachmentPathsOf, getFileStore, requireRepositories } from '@/data';
 import {
   type BloodType,
   capOcrText,
+  effectiveHandwriting,
   FACILITY_KINDS,
   MAX_ATTACHMENTS_PER_RECORD,
   pendingCheckKeys,
@@ -171,9 +172,41 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
   const [busy, setBusy] = useState(false);
 
   // Scan review state (ADR-065). `scan` is fixed for the life of this screen: it is what the
-  // document said, and editing the form does not change that — it only clears chips.
+  // document said, and editing the form does not change that — it only clears chips. The two fields
+  // the *user* owns on top of it — the switch and the acknowledgement — are state here and travel
+  // into the draft, so a kill during review keeps them (ADR-074).
   const scan = bootstrap.scan;
-  const initialPending = useMemo(() => (scan ? pendingCheckKeys(scan.extraction) : []), [scan]);
+  /** The user's Handwritten switch; `null` until they touch it, exactly as the draft stores it. */
+  const [handwritingOverride, setHandwritingOverride] = useState<boolean | null>(
+    bootstrap.scan?.handwritingOverride ?? null,
+  );
+  /** True once "I've checked everything" was tapped. It never goes back (D3). */
+  const [handwritingAcknowledged, setHandwritingAcknowledged] = useState(
+    bootstrap.scan?.handwritingAcknowledged ?? false,
+  );
+  /** Set by the switch and the acknowledgement, which are user edits with no form field behind them. */
+  const [scanTouched, setScanTouched] = useState(false);
+  const detectedHandwriting = scan?.extraction.handwriting?.likely;
+  /**
+   * The handwriting verdict that governs the banner, the chips and the gate (ADR-074): the user's
+   * switch wins over the detector.
+   */
+  const handwritingOn = effectiveHandwriting(detectedHandwriting, handwritingOverride);
+  /**
+   * Once a page is treated as handwritten, **every** pre-filled value carries a Check chip (D4), and
+   * it stays that way: turning the switch off afterwards removes the banner but must not launder a
+   * value the user has not looked at (D2). So this can only ever go from false to true — it starts
+   * true if the reader or a restored draft already said handwritten, and the switch sets it in the
+   * handler rather than an effect, which keeps it a user action.
+   */
+  const [allValuesChecked, setAllValuesChecked] = useState(
+    () => detectedHandwriting === true || (bootstrap.scan?.handwritingOverride ?? null) === true,
+  );
+
+  const initialPending = useMemo(
+    () => (scan ? pendingCheckKeys(scan.extraction, { everyValue: allValuesChecked }) : []),
+    [scan, allValuesChecked],
+  );
   /** Keys the user tapped Check on, or edited. Cleared chips never come back. */
   const [confirmed, setConfirmed] = useState<readonly string[]>([]);
   const [gateOpen, setGateOpen] = useState(false);
@@ -207,23 +240,35 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
   const values = useWatch({ control }) as RecordFormValues;
 
   useEffect(() => {
-    // Only a user edit is worth keeping; opening a record must not overwrite a newer draft.
-    if (!dirty) return;
+    // Only a user edit is worth keeping; opening a record must not overwrite a newer draft. The
+    // handwriting switch and its acknowledgement are user edits too, even with no field changed.
+    if (!dirty && !scanTouched) return;
     const timer = setTimeout(() => {
       requireRepositories().settings.saveRecordDraft(
-        // The scan travels with the draft so a kill during review keeps the chips and the gate.
+        // The scan travels with the draft so a kill during review keeps the chips, the banner and
+        // the gate (ADR-074).
         JSON.stringify({
           recordId: recordId ?? null,
           draftId,
           values,
           attachments: staged,
-          scan,
+          scan: scan ? { ...scan, handwritingOverride, handwritingAcknowledged } : null,
           writtenAt: Date.now(),
         }),
       );
     }, 400);
     return () => clearTimeout(timer);
-  }, [values, staged, dirty, recordId, draftId, scan]);
+  }, [
+    values,
+    staged,
+    dirty,
+    scanTouched,
+    recordId,
+    draftId,
+    scan,
+    handwritingOverride,
+    handwritingAcknowledged,
+  ]);
 
   const existing = detail?.attachments ?? [];
   const visibleExisting = existing.filter((row) => !removedIds.includes(row.id));
@@ -243,6 +288,23 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
   const confirmKeys = (keys: readonly string[]) => {
     setConfirmed((current) => [...current, ...keys.filter((key) => !current.includes(key))]);
   };
+
+  /** The switch is authoritative and persisted: it is a claim about the page (ADR-074). */
+  const toggleHandwriting = (value: boolean) => {
+    setHandwritingOverride(value);
+    // Turning it on chips everything, and nothing un-chips it but the user (D2, D4).
+    if (value) setAllValuesChecked(true);
+    setScanTouched(true);
+  };
+
+  /** "I've checked everything" is the only thing that clears the strong banner. */
+  const acknowledgeHandwriting = () => {
+    setHandwritingAcknowledged(true);
+    setScanTouched(true);
+  };
+
+  /** True while the page is treated as handwritten and the user has not said they checked it. */
+  const handwritingNeedsCheck = scan !== null && handwritingOn && !handwritingAcknowledged;
 
   /**
    * A Check chip belongs to its row, not to a position (ADR-066).
@@ -278,6 +340,16 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
 
   /** A chip clears the whole row: one tap means "I read this row and it is right". */
   const confirmMedication = (index: number) => confirmKeys(medicationKeysAt(index));
+
+  /**
+   * Choosing a formulary name (or the literal reading back) is both an edit and a confirmation
+   * (ADR-076): the user has just told the app what the medicine is, which is more than a Check chip
+   * asks for.
+   */
+  const pickMedicationName = (index: number, name: string) => {
+    setValue(`medications.${index}.name`, name, { shouldDirty: true, shouldValidate: true });
+    confirmMedication(index);
+  };
 
   const readingKeysAt = (index: number) => keysForRow(readings[index]?.scanKey);
 
@@ -450,11 +522,17 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
       const input = {
         ...toRecordInput(formValues, unitSystem, provenance),
         doctorId,
-        // The scanned file keeps what the engine read, so the original can be checked later
-        // without running OCR again (ADR-062).
         attachments: moved.inputs.map((attachment) =>
           scan && attachment.id === scan.stagedId
-            ? { ...attachment, ocrText: capOcrText(scan.extraction.text) }
+            ? {
+                ...attachment,
+                // The scanned file keeps what the engine read, so the original can be checked later
+                // without running OCR again (ADR-062).
+                ocrText: capOcrText(scan.extraction.text),
+                // …and what the reader (or the user, through the switch) decided about handwriting
+                // (ADR-074), so the record can say later that it came from a handwritten page.
+                handwritingLikely: handwritingOn,
+              }
             : attachment,
         ),
       };
@@ -482,7 +560,16 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
 
       // The user may have confirmed the scanned blood group; apply it only after the record
       // committed, so a failed save never changes the profile on its own (ADR-065).
-      if (scannedBlood && blood === 'change') {
+      //
+      // A profile with no group has nothing to confirm (ADR-044), so the scan's answer is the
+      // answer — without this the first blood group read off a page was dropped on the floor,
+      // which the A5 device walk-through caught (ADR-078).
+      if (
+        scannedBlood &&
+        (blood === 'change' ||
+          (blood === null &&
+            !requiresBloodTypeConfirmation(person?.bloodType ?? null, scannedBlood)))
+      ) {
         const updated = repositories.people.update(personId, { bloodType: scannedBlood });
         if (!updated.ok) setBanner(strings.errors.db);
       }
@@ -513,13 +600,15 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
   };
 
   /**
-   * The save gate (ADR-065).
+   * The save gate (ADR-065, ADR-074).
    *
-   * Nothing is written while a scanned value is still marked Check unless the user chooses
-   * "Save anyway", which re-enters this function with the gate skipped.
+   * Nothing is written while a scanned value is still marked Check, **or** while the page is treated
+   * as handwritten and the user has not said they checked it — even if they confirmed every chip,
+   * because the banner is a separate claim about the page. "Save anyway" re-enters with the gate
+   * skipped, and it is never silent.
    */
   const submit = (formValues: RecordFormValues, options: { gatePassed?: boolean } = {}) => {
-    if (scan && pending.length > 0 && !options.gatePassed) {
+    if (scan && !options.gatePassed && (pending.length > 0 || handwritingNeedsCheck)) {
       setPendingSubmit(formValues);
       setGateOpen(true);
       return;
@@ -589,6 +678,10 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
             previewUri={previewUri}
             pending={pending}
             onConfirm={confirmKeys}
+            handwriting={handwritingOn}
+            handwritingAcknowledged={handwritingAcknowledged}
+            onToggleHandwriting={toggleHandwriting}
+            onAcknowledgeHandwriting={acknowledgeHandwriting}
           />
         ) : null}
 
@@ -609,6 +702,7 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
           checks={scan ? medicationCheck : undefined}
           onConfirmCheck={confirmMedication}
           onRowEdited={confirmMedication}
+          onPickName={pickMedicationName}
         />
         <ReadingsRepeater
           control={control}
@@ -711,8 +805,14 @@ export function RecordFormScreen({ recordId }: { recordId?: string }) {
 
       <AppDialog
         visible={gateOpen}
-        title={strings.scan.saveGateTitle}
-        message={strings.scan.saveGateBody(pending.length)}
+        title={
+          handwritingNeedsCheck ? strings.scan.saveGateHandwritingTitle : strings.scan.saveGateTitle
+        }
+        message={
+          handwritingNeedsCheck
+            ? strings.scan.saveGateHandwritingBody(pending.length)
+            : strings.scan.saveGateBody(pending.length)
+        }
         // "Review" and "Keep reviewing" both close the dialog; only "Save anyway" proceeds.
         confirmLabel={strings.scan.review}
         cancelLabel={strings.scan.saveAnyway}

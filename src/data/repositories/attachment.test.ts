@@ -47,6 +47,33 @@ describe('attachmentRepository', () => {
     fixture.close();
   });
 
+  it('stores the handwriting verdict the scan recorded, and null when nothing read the file', () => {
+    const fixture = createRepositoryFixture();
+    fixture.repos.records.create(
+      fixture.personId,
+      recordInput({
+        id: 'r1',
+        attachments: [
+          attachmentInput({
+            id: 'a1',
+            relPath: 'attachments/p/r1/a1.jpg',
+            handwritingLikely: true,
+          }),
+          attachmentInput({
+            id: 'a2',
+            relPath: 'attachments/p/r1/a2.jpg',
+            handwritingLikely: false,
+          }),
+          attachmentInput({ id: 'a3', relPath: 'attachments/p/r1/a3.jpg' }),
+        ],
+      }),
+    );
+
+    const detail = fixture.repos.records.getDetail(fixture.personId, 'r1');
+    // Three states, not two: read and handwritten, read and printed, and never read at all (ADR-074).
+    expect(detail?.attachments.map((row) => row.handwritingLikely)).toEqual([true, false, null]);
+  });
+
   it('rolls the record back when an attachment row cannot be written', () => {
     const fixture = createRepositoryFixture();
     // Two rows with the same id: the second insert violates the primary key mid-transaction.

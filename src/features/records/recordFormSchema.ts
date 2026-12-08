@@ -79,6 +79,14 @@ export function createRecordFormSchema(unitSystem: UnitSystem) {
            * it after a deletion and through the draft (ADR-066). Absent for a typed row.
            */
           scanKey: z.string().max(64).optional(),
+          /**
+           * Formulary names the matcher offered for what was read, shown as chips under the name
+           * (ADR-076). Names only: the score is not the user's business. Absent for a typed row and
+           * for a scan the matcher had nothing to say about.
+           */
+          nameCandidates: z.array(z.string().max(MAX_NAME)).max(3).optional(),
+          /** The token as the engine read it, for the "As read: …" chip (ADR-076). */
+          readAs: z.string().max(MAX_NAME).optional(),
         }),
       )
       .max(40),

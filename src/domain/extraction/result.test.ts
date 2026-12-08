@@ -19,6 +19,7 @@ const result: ExtractionResult = {
     {
       name: { value: 'Amoxicillin', confidence: 0.95, status: 'confident' },
       nameCandidates: [],
+      readAs: null,
       strength: '500 mg',
       form: 'capsule',
       dose: null,
@@ -29,11 +30,28 @@ const result: ExtractionResult = {
     },
   ],
   text: 'Cap Amoxicillin 500 mg TDS x 5 days',
+  handwriting: null,
 };
 
 describe('the extraction schema', () => {
   it('round-trips what the parsers produce', () => {
     expect(parseExtractionResult(JSON.stringify(result))).toEqual(result);
+  });
+
+  it('defaults the handwriting verdict to null for a draft written before it existed (ADR-074)', () => {
+    const withoutField: Record<string, unknown> = { ...result };
+    delete withoutField.handwriting;
+    expect(parseExtractionResult(JSON.stringify(withoutField))?.handwriting).toBeNull();
+  });
+
+  it('keeps a recorded handwriting verdict, and refuses one it cannot believe', () => {
+    const verdict = { likely: true, score: 0.83, reasons: ['dictionary', 'irregularity'] };
+    expect(
+      parseExtractionResult(JSON.stringify({ ...result, handwriting: verdict }))?.handwriting,
+    ).toEqual(verdict);
+    expect(
+      parseExtractionResult(JSON.stringify({ ...result, handwriting: { ...verdict, score: 1.4 } })),
+    ).toBeNull();
   });
 
   it('is null for a draft that is not an extraction', () => {

@@ -1,7 +1,12 @@
 /**
  * @jest-environment node
  */
-import { assessHandwriting, dictionaryHitRate, lineIrregularity } from './handwriting';
+import {
+  assessHandwriting,
+  dictionaryHitRate,
+  effectiveHandwriting,
+  lineIrregularity,
+} from './handwriting';
 import type { OcrBounds, OcrLine } from './types';
 
 interface LineOptions {
@@ -155,5 +160,19 @@ describe('assessHandwriting', () => {
     });
     expect(result.likely).toBe(false);
     expect(result.signals.wordsExamined).toBeLessThan(5);
+  });
+});
+
+describe('effectiveHandwriting', () => {
+  it('lets the user decide, in both directions, and falls back to the detector', () => {
+    // The switch is authoritative: the detector's verdict only decides while the user is silent.
+    expect(effectiveHandwriting(true, false)).toBe(false);
+    expect(effectiveHandwriting(false, true)).toBe(true);
+    expect(effectiveHandwriting(true, null)).toBe(true);
+    expect(effectiveHandwriting(false, null)).toBe(false);
+    // A draft written before the verdict existed, or a file nobody read.
+    expect(effectiveHandwriting(null, null)).toBe(false);
+    expect(effectiveHandwriting(undefined, null)).toBe(false);
+    expect(effectiveHandwriting(undefined, true)).toBe(true);
   });
 });

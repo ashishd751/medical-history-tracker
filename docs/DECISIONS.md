@@ -1982,3 +1982,293 @@ section, 1 for the birth weight, 9 across Home and Profile including the stop di
 editing the record. A "Resume" action and a medication history on Profile are Phase 8 work.
 
 Layout was re-checked at 360 dp and at font scale 1.3 in both themes.
+
+## ADR-074 The handwriting verdict travels with the extraction, and the user's switch outranks it
+
+ADR-071 built a detector and measured it; nothing called it. This is the decision that put it on the
+path a person actually walks: **read → review → save**.
+
+**1. The pipeline records the verdict once.** `scanService` calls
+`assessHandwriting({ lines, engine, kind })` after the parsers have run, on the same engine-independent
+line list, and stores the result on `ExtractionResult.handwriting`
+(`{ likely, score, reasons }`). Doing it in the service rather than in the screen is what makes the
+verdict engine-agnostic, testable without a device, and available to the draft, the review card, the
+save gate and the attachment row from one source. The **full signal table is deliberately not
+persisted**: `likely` is what the UI needs, `score` and `reasons` answer "why did it say that" six
+months later, and per-page geometry would bloat every draft and backup.
+
+**2. It is stored in three places, on purpose.**
+`ExtractionResult.handwriting` → the review draft (`app_setting`, so it survives a kill, ADR-022) →
+`attachment.handwriting_likely` on save, next to `ocr_text` (ADR-062). The column already existed and
+backups already carried it, but nothing wrote it; now a saved record can still say, later, that its
+source page was handwritten. `null` means "not read / read before this existed" and is different from
+`false` ("read, and it looked printed"), which is why the column stays nullable and the Zod field
+defaults to `null` — an older draft or archive parses and simply carries no verdict.
+
+**3. The user's switch is authoritative, in both directions.** `effectiveHandwriting(detected,
+override)` is the single rule: `override ?? detected ?? false`, with the override itself persisted in
+the draft (`handwritingOverride`, `null` until the user touches it). Two directions matter:
+
+- **On** for a printed page: the user gets the banner, every value chipped and the gate. Good — they
+  may be looking at a page the detector got wrong.
+- **Off** for a flagged page: the strong banner goes, **but every Check chip that is still unconfirmed
+  stays and the gate still counts it.** Turning a warning off must never launder an unconfirmed value;
+  that is the whole reason the chips are a separate piece of state from the banner.
+
+**4. The Android false-positive rate is accepted, not fixed.** Measured (ADR-071): iOS flags 9/9
+handwritten with 0/9 printed false positives, Android (ML Kit) 8/9 and 3/9. So on Android about one
+printed prescription in three will wear the strong banner. The owner's answer was explicit: **accept
+the over-warning** — the safe direction is to warn, and the switch flips it off in one tap. No
+per-platform tuning of the fallback was added, because a threshold that suppressed Android's false
+positives would also suppress the ninth handwritten sample Android already misses.
+
+**5. Consequences.**
+
+- The banner and the gate read the verdict; they do not re-run the detector, so they cannot disagree
+  with what the review card shows.
+- A record saved with "Save anyway" keeps `handwriting_likely = true` and leaves `reviewed_at` null on
+  every value the user did not confirm, which is what makes the detail screen's tag honest.
+- Batch fixtures and the developer harness are unaffected: the verdict is an addition to the contract,
+  not a change to any parser.
+
+Measured/targeted by: two `scanService` cases (printed page cleared, guessed page flagged), one case
+proving the prescription fallback is kind-specific on identical lines, three `result.test.ts` cases
+(field default, verdict round-trip, an impossible score refused), one `attachment.test.ts` case for the
+three column states, and one `effectiveHandwriting` case for the override policy.
+
+## ADR-075 The crop step is not built: the owner judged it not worth the complexity
+
+Phase 7's plan included a spike: let the user drag a rectangle over the medicines before recognition,
+crop with `expo-image-manipulator`, and measure whether recognition improves on the handwritten samples.
+
+**Decision: do not build it.** The owner's call on 2 Dec 2026: _"too much complications not worth the
+output."_
+
+**Why that is the right call, recorded so nobody re-opens it by accident.**
+
+1. **It adds a step to every scan to help a minority of them.** On the 18 labelled samples (ADR-071) the
+   engine's problem with handwriting is _word shape_, not framing: a handwritten page that is cropped
+   tightly still returns tokens no dictionary recognises. A crop helps a photographed table with one
+   column of interest, which is not the case this phase exists for.
+2. **It is the riskiest code for the least evidence.** A gesture overlay plus cropping plus a new save
+   path into the attachment pipeline would be the only part of the app whose output cannot be checked
+   from the database: it would have to be judged by eye, sample by sample.
+3. **Nothing depends on it.** The banner, the toggle, the chip policy and the save gate work on whatever
+   lines the engine returns. A tighter crop would not change any of those decisions, and a stronger
+   reader in Phase 9 would not need it either.
+
+**Consequences.** `expo-image-manipulator` stays a dependency for the attachment pipeline (resize, EXIF
+fix) and is not used for a review-screen crop. The samples stay as photographed, which is also what a
+real scan looks like. If a future phase wants a crop, this is the starting point: the measurement that
+decided it is ADR-071, and the same 18 samples are the harness.
+
+## ADR-076 A doubtful drug name is chosen, not guessed: candidate chips beside "As read"
+
+ADR-069 gave the matcher a rule — auto-select only at ≥0.92 with a ≥0.08 lead, otherwise keep the token
+and offer up to three candidates — but nothing displayed those candidates, so a flagged name was a text
+field the user had to retype from a photograph.
+
+**Decision.** Under the name field, the review screen shows **up to three formulary candidates** and one
+**"As read: <token>"** chip. Tapping any of them writes that string into the name field **and confirms
+the row** — it clears the Check chip, because choosing is a stronger statement than ticking a box. The
+candidates and the literal token travel in the draft (`nameCandidates`, `readAs` on the medication row),
+so they survive a kill and they belong to the row, not to a position (ADR-066). A row the matcher had
+nothing to say about shows nothing extra, and a typed row never shows them.
+
+**Why the literal reading is kept among the candidates.** The matcher is sometimes wrong in the
+confident direction, and the only person who can tell is the one holding the paper. "As read" is also
+the honest option when the formulary simply does not carry an Indian brand: the sheet said what it said.
+
+**Consequences.**
+
+- `ExtractedMedication.readAs` carries `match.asRead`; it is optional and the Zod field defaults to
+  `null`, so an older draft still parses.
+- The candidate list is review-time only: it is never written to the `medication` row, which keeps the
+  record free of fuzzy-match noise.
+- `scanPrefill` copies the candidate names (not the scores) and the token into the form row; scores are
+  not the user's business.
+
+Measured/targeted by: two `RecordFormScreen.scan.test.tsx` cases (the chips render; a tap replaces the
+name, clears the chip, and "As read" restores the token) plus the prefill and schema changes they
+exercise.
+
+## ADR-077 A row read from a scan says so, until someone checks it
+
+A save that goes through the gate with "Save anyway" leaves genuine values with no `reviewed_at`, and
+after a week nobody remembers which of them was ever compared with the paper. ADR-065 made
+`reviewed_at` the record of "a human confirmed this"; nothing surfaced the absence.
+
+**Decision.** In the record detail, a **medication or reading** with `source = 'ocr'` and
+`reviewed_at IS NULL` shows the small tag **"Read from a scan, not checked"**. Tapping it stamps
+`reviewed_at` on that row and re-reads the record, so the tag disappears because the database changed.
+The write goes through `records.markReviewed(personId, { kind, id })`, which updates **only** a row that
+person owns and only while it is still unreviewed: provenance is never rewritten, and one person's id
+cannot mark another person's value. `false` means "nothing to stamp", which the screen treats as already
+checked rather than as an error.
+
+**Why a tag and not a banner.** The review screen is where a warning belongs; the detail is where a
+footnote belongs. A value that was never checked is not dangerous on its own — it is _unproven_, and the
+right affordance is one tap, in place, on the row it is about.
+
+**Consequences.**
+
+- Manual rows and confirmed rows are silent: `reviewed_at` is stamped by the form for anything a human
+  touched (ADR-065), so the tag can only ever appear on a scan that was saved unreviewed.
+- The stamp is monotonic — a second tap does nothing — so the detail cannot lie about when a value was
+  first confirmed.
+- Measured/targeted by: two `recordReview.test.ts` cases (stamps the tapped row only, refuses a second
+  stamp and another person's row) and three `UnreviewedTag.test.tsx` cases (shows for scanned and
+  unreviewed only; tapping reports the row; nothing when the screen offers no action).
+
+## ADR-078 A blood group read from a scan is written when the profile has none
+
+ADR-044 decided that replacing a recorded blood type needs a confirmation dialog, and that setting one
+for the first time does not: "a plain answer to a question nobody had data for". Phase 6 reused that for
+a scan (ADR-065) by asking only when `requiresBloodTypeConfirmation(previous, next)` is true.
+
+The A5 device walk-through found that the answer to the _unasked_ case was then thrown away. The only
+write of a scanned blood group lives behind the dialog's confirmation (`blood === 'change'`), so when the
+profile had no group nothing asked and nothing wrote: a first blood group read off a page vanished
+between the review screen and the record, and the "Profile updated" sheet did not mention it. The
+component tests missed it because both blood-group cases they covered started from a profile that
+already had one (`'A+'`), which is precisely the path that asks.
+
+**Decision.** After the record commits, the scanned group is applied when **either** the user confirmed
+the replacement **or** no confirmation was needed — that is, the profile had no group. The check is the
+same `requiresBloodTypeConfirmation` predicate, so a stored group is still never replaced without an
+answer, and a refused replacement still leaves it alone. The write remains after the commit and before
+the profile-diff sheet, so a failed save never changes the profile on its own (ADR-065), and the sheet
+reports the change it caused.
+
+**Consequences.**
+
+- The first group a scan reads now reaches the profile, with the ordinary one-tap **Undo** on the sheet.
+- A profile that already holds a different group still asks, and **Cancel** still saves the record with
+  the stored group untouched.
+- Covered by a new `RecordFormScreen.scan.test.tsx` case ("writes the scanned blood group when the
+  profile has none"), and observed on the emulator: with the profile empty, a scan reporting `A+` saved
+  the record and the sheet showed **Blood type: Not recorded → A+**; with `B+` stored, the next scan
+  raised _"B+ is recorded. Replace it with A+?"_, **Cancel** saved the record and left `B+` in `person`,
+  and **Change** left `A+` only once the record had committed.
+- The lesson for the next walk-through: a test that only exercises the branch that asks cannot see the
+  branch that silently drops.
+
+## ADR-079 The scan screen leaves itself before opening the form, on a 300 ms timer
+
+Scanning finishes inside `/scan`. The obvious move is `router.replace('/record/new')` and let the route
+swap. On the iOS simulator that produced a **blank screen**: the tab shell mounted, no JS error, no
+crash, nothing rendered, and only a relaunch recovered. It reproduced with both pickers behind the scan
+(the photo picker and the document picker), and it did not happen when the form was opened from the tab
+screen ("Fill in manually"). Android was unaffected either way.
+
+**What was tried and rejected.**
+
+- `replace()` straight to the form — the blank screen.
+- `push()` straight to the form — the same blank screen; the problem is the _source_ route, not the verb.
+- `setTimeout(…, 0)` after the scan resolved — still blank, because the picker's modal dismissal and the
+  route change were still in the same frame burst.
+- A `navigation.reset()` into the form — rendered, but it discarded the tab stack, so Back from a saved
+  record no longer returned to the tab the scan started from.
+
+**Decision.** `openRecordForm` waits one animation frame, calls `router.back()` (returning to the tab
+that opened the scan), and **then** pushes `/record/new` after `RECORD_FORM_OPEN_DELAY_MS` (300 ms). The
+delay is longer than one frame at every refresh rate this app runs on, so the tab screen is genuinely
+mounted before the form is pushed; it is not a guess at a slow device, and nothing blocks while it runs.
+
+**Why the timer stays instead of being root-caused.** The failure is inside the iOS route transition
+after a system modal dismisses, below this app's code: no JS exception, no failed promise, and the same
+route change works from any other screen. Chasing it means either patching `expo-router` internals or
+rebuilding the scan route as a modal, both of which are larger than the problem. The workaround is four
+lines, it is documented here and in the function, and it is pinned by a test.
+
+**Consequences.**
+
+- Covered by `ScanScreen.test.tsx` → "leaves the scan screen before the form is opened, and opens it
+  once": `back()` is called exactly once, `push('/record/new')` exactly once, and `back()` happens
+  **first**. Removing the sequencing or pushing twice fails the suite.
+- The delay is a module constant, so a later session changing it changes one number, not a magic value
+  buried in a callback.
+- If a future Expo Router release fixes the transition, the fix is to delete `openRecordForm`,
+
+## ADR-080 What the scanner actually gets right, measured on the owner's samples
+
+Phase 7 shipped a handwriting warning, a chip on every pre-filled value and a guard that refuses to
+auto-correct a doubtful drug name — all three on the argument that OCR of a prescription is unreliable.
+**Nothing had measured how unreliable.** D1 measured the handwriting _detector_ (ADR-071); this is the
+first measurement of the _data_.
+
+**How it was measured.** `app/dev/measure.tsx` already walked every file in the app's `Documents/measure/`
+and scored the handwriting. It now also records, per file: engine prep, PDF rasterising and recognition
+time (so "OCR per page" exists at all), the structured medicines the parser produced — the literal token
+(`readAs`, "before") beside the corrected name and its candidates ("after"), plus dose, frequency and
+duration — and the per-line confidence stats. Reports are pulled off the device and compared, by
+`scripts/scan-accuracy.mjs`, against `private-samples/answers.json`: the label sheet's own answers,
+transcribed, one row per medicine (43 rows across 12 prescriptions — 27 printed, 16 handwritten). Both
+inputs are git-ignored and the script prints **counts and medians only**; no medicine, person, doctor or
+value from a real sample appears in a tracked file.
+
+**Result.** iOS simulator (Apple Vision, iPhone 18 Pro / iOS 27.2) and Android emulator (ML Kit, Pixel 10
+/ API 36), 18 files each:
+
+| Measured                                       | Apple Vision       | ML Kit             |
+| ---------------------------------------------- | ------------------ | ------------------ |
+| Medicine names identified, printed pages       | **17 / 27 (63 %)** | **16 / 27 (59 %)** |
+| Medicine names identified, handwritten pages   | 0 / 16             | 0 / 16             |
+| Medicine names identified, both                | 17 / 43 (40 %)     | 16 / 43 (37 %)     |
+| …the same before the formulary (the raw token) | 17 / 43            | 16 / 43            |
+| …anywhere in the top-3 offered                 | 17 / 43            | 16 / 43            |
+| Doses correct (printed pages)                  | **10 / 17 (59 %)** | **2 / 16 (13 %)**  |
+| Frequencies correct (printed pages)            | 12 / 17 (71 %)     | 7 / 16 (44 %)      |
+| Rows produced that nobody prescribed           | 1                  | 1                  |
+| Auto-corrections made / right                  | 0 / 0              | 0 / 0              |
+| Engine prep (first use)                        | 0 ms               | **691 ms**         |
+| OCR, median per page                           | **1096 ms**        | **195 ms**         |
+| PDF rasterising, median per page               | 77 ms              | 53 ms              |
+| Parsing, median per file                       | 22 ms              | 2 ms               |
+| Printed-line confidence, median mean           | 0.91               | 0.75               |
+| Printed lines below the 0.70 gate              | 16 %               | 27 %               |
+
+Formulary lookup, measured separately in desktop Node rather than on a phone: 58 ms cold, ~1.2 ms warm.
+
+**What this settles.**
+
+1. **A handwritten page yields nothing parseable on either engine.** 0 of 16 handwritten medicines
+   survived to a row, on both. The Phase 7 warning is not a precaution against an occasional bad read;
+   it describes the normal case, and the chip-everything policy plus the save gate are the only reason a
+   handwritten page cannot quietly produce a wrong dose. Nothing here argues for trusting handwriting.
+2. **The formulary corrected nothing on this corpus**, and therefore harmed nothing. Auto-correction
+   needs ≥ 0.92 similarity _and_ a ≥ 0.08 lead (ADR-069); these are mostly Indian brands the asset holds
+   only sometimes, so the rule declined every time and "before" equals "after" exactly. The candidate
+   chips are what helps a user here — and on these samples the candidate list never beat the raw token
+   either, which is why the review screen offers **As read** as one of the choices, not as a fallback.
+3. **ML Kit's printed doses are much worse than Apple Vision's** (2/16 against 10/17) although its names
+   are close (59 % against 63 %). That is the concrete reason a pre-filled value keeps a Check chip
+   whatever the engine's own confidence says, and why a rejected field stays blank: on Android the dose
+   line is the part that breaks.
+4. **One invented row per engine** across 18 files — a heading or an instruction read as a medicine —
+   against 16–17 correct ones.
+5. **Time budget.** OCR dominates a scan: ~1.1 s per page on iOS, ~0.2 s on Android, with rasterising and
+   parsing negligible beside it, plus a one-off 691 ms prep on Android. The 3-page cap on a scanned PDF
+   is therefore a ~3 s read on iOS, which is what the progress screen is for.
+
+**A defect this measurement found, and the fix.** The "fresh Android install with no text model" leg used
+a second emulator image with no Play Store and no network. `prepareVision` **resolves** in that state
+because the Play services module is only queued; the _recognition_ then threw, and the user was told
+"The document could not be read. Please try again." — advice that can never work until the model arrives.
+`createRecognitionEngine().prepare()` now asks `getVisionAvailability()` after preparing and reports the
+true state through the pure `visionUnavailable()` helper: `downloadable`/`downloading` → "not ready on
+this device yet, connect to the internet once", `unavailable(device|platform)` → unsupported device,
+`unavailable(not-enabled)` → engine disabled. Verified on that emulator (the message changed), covered by
+four cases in `ocrEngine.test.ts` and by `.maestro/scan/no-model.yaml`, which is green.
+
+**Reproducing.** `node scripts/make-scan-fixture.mjs` for the synthetic documents, the harness at
+`/dev/measure`, then `node scripts/scan-accuracy.mjs --answers private-samples/answers.json --reports
+<dir>`. `docs/TESTING.md` section 14 has the device commands.
+
+**Limits, stated plainly.** A simulator and an emulator, not the family's phones; 43 rows is a small
+corpus, where one sample's rows move a percentage by two points; doses and frequencies are scored on
+printed pages only, because the label sheet itself marks several handwritten doses undecipherable and
+scoring them would have meant inventing truth. These numbers are a floor for a real phone and a baseline
+the next measurement can be compared against.
+
+`RECORD_FORM_OPEN_DELAY_MS` and their test together — not to leave a half-workaround behind.

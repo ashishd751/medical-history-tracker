@@ -250,3 +250,18 @@ export function assessHandwriting({
 
   return { likely, score, signals, userOverride, reasons };
 }
+
+/**
+ * The verdict that governs the banner and the chip policy: **the user's toggle wins** (ADR-074).
+ *
+ * One function rather than an inline `??` in two screens, because this is the whole override policy:
+ * a user who says "this is handwritten" gets the full treatment even when the detector disagrees, and
+ * a user who says "this is printed" is believed too — with every Check chip they have not confirmed
+ * still on screen, because turning the banner off must not launder an unconfirmed value.
+ */
+export function effectiveHandwriting(
+  detected: boolean | null | undefined,
+  override: boolean | null,
+): boolean {
+  return override ?? detected ?? false;
+}

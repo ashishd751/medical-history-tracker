@@ -52,11 +52,20 @@ export function rowScanKeyOf(checkKey: string): string | null {
  *
  * The review screen clears a key when the user edits or confirms it, and the save gate asks
  * `pendingKeysRemaining` for the remainder; a key that is not here cannot block a save.
+ *
+ * `everyValue` is the handwriting policy (ADR-074): on a page the app believes is handwritten, a
+ * value the engine was *sure* of is exactly as suspect as one it was not, so **no pre-filled field is
+ * `confident`** and every one of them is listed. Fields below the engine's gate are absent from the
+ * extraction altogether and therefore stay blank — that is D4's other half, and it needs no code here.
  */
-export function pendingCheckKeys(result: ExtractionResult): string[] {
+export function pendingCheckKeys(
+  result: ExtractionResult,
+  { everyValue = false }: { readonly everyValue?: boolean } = {},
+): string[] {
   const keys: string[] = [];
   const add = (key: string, field: ExtractedField<unknown> | null): void => {
-    if (field?.status === 'check') keys.push(key);
+    if (field === null) return;
+    if (everyValue || field.status === 'check') keys.push(key);
   };
 
   add('date', result.date);
@@ -79,10 +88,14 @@ export function pendingCheckKeys(result: ExtractionResult): string[] {
   result.medications.forEach((medication, index) => {
     add(`${rowScanKey('medication', index)}.name`, medication.name);
     add(`${rowScanKey('medication', index)}.frequency`, medication.frequency);
+    // Strength, form, dose and duration have no field of their own, so under the handwriting policy
+    // the row's own key stands for them: one chip covers the whole medicine, which is also how the
+    // user reads it (a Check chip at the top of the card).
+    if (everyValue) keys.push(rowScanKey('medication', index));
   });
 
   result.readings.forEach((reading, index) => {
-    if (reading.status === 'check') keys.push(rowScanKey('reading', index));
+    if (everyValue || reading.status === 'check') keys.push(rowScanKey('reading', index));
   });
 
   return keys;

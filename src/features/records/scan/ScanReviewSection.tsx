@@ -19,6 +19,7 @@ import {
   type AppFact,
   AppFactGrid,
   AppSheet,
+  AppSwitch,
   AppText,
   AppZoomableImage,
   bloodTypeLabel,
@@ -32,6 +33,29 @@ export interface ScanReviewSectionProps {
   /** Keys from `pendingCheckKeys` that are still unconfirmed. */
   readonly pending: readonly string[];
   readonly onConfirm: (keys: readonly string[]) => void;
+  /** True when the page is treated as handwritten right now (detector or the user's switch). */
+  readonly handwriting: boolean;
+  /** True once the user has tapped "I've checked everything"; the strong banner never returns. */
+  readonly handwritingAcknowledged: boolean;
+  readonly onToggleHandwriting: (value: boolean) => void;
+  readonly onAcknowledgeHandwriting: () => void;
+}
+
+/** The strong warning's words, which differ for a prescription and a lab report (HW-4). */
+function handwritingWarning(kind: ExtractionResult['kind']): { title: string; body: string } {
+  if (kind === 'prescription') {
+    return {
+      title: strings.scan.handwritingTitlePrescription,
+      body: strings.scan.handwritingBodyPrescription,
+    };
+  }
+  if (kind === 'lab_report') {
+    return {
+      title: strings.scan.handwritingTitleReport,
+      body: strings.scan.handwritingBodyReport,
+    };
+  }
+  return { title: strings.scan.handwritingTitleReport, body: strings.scan.handwritingBodyOther };
 }
 
 export function ScanReviewSection({
@@ -39,10 +63,15 @@ export function ScanReviewSection({
   previewUri,
   pending,
   onConfirm,
+  handwriting,
+  handwritingAcknowledged,
+  onToggleHandwriting,
+  onAcknowledgeHandwriting,
 }: ScanReviewSectionProps) {
   const [originalOpen, setOriginalOpen] = useState(false);
   const [textOpen, setTextOpen] = useState(false);
   const has = (key: string) => pending.includes(key);
+  const warning = handwritingWarning(extraction.kind);
 
   /** The amber chip for a header fact, or nothing when the engine was sure of it. */
   const checkChip = (key: string, testID: string): ReactNode =>
@@ -143,6 +172,51 @@ export function ScanReviewSection({
 
   return (
     <View style={styles.root} testID="scan-review">
+      {/*
+        The strong handwriting warning (HW-4). It sits above everything, including the general
+        banner, and has no dismiss affordance: the user leaves it by tapping "I've checked
+        everything", which is a claim about the page, not a way to make the warning go away (ADR-074).
+      */}
+      {handwriting && !handwritingAcknowledged ? (
+        <AppBanner
+          tone="danger"
+          title={warning.title}
+          message={warning.body}
+          testID="scan-handwriting-banner"
+          actions={
+            <>
+              {previewUri ? (
+                <AppButton
+                  label={strings.scan.viewOriginal}
+                  variant="secondary"
+                  onPress={() => setOriginalOpen(true)}
+                  testID="scan-handwriting-view-original"
+                />
+              ) : null}
+              <AppButton
+                label={strings.scan.handwritingAcknowledge}
+                onPress={onAcknowledgeHandwriting}
+                testID="scan-handwriting-acknowledge"
+              />
+            </>
+          }
+        />
+      ) : null}
+
+      <View style={styles.toggle} testID="scan-handwriting-row">
+        <AppSwitch
+          label={strings.scan.handwritingToggle}
+          hint={
+            handwriting
+              ? strings.scan.handwritingToggleHintOn
+              : strings.scan.handwritingToggleHintOff
+          }
+          value={handwriting}
+          onValueChange={onToggleHandwriting}
+          testID="scan-handwriting-toggle"
+        />
+      </View>
+
       {previewUri ? (
         <AppCard testID="scan-preview">
           <View style={styles.preview}>
@@ -203,6 +277,8 @@ export function ScanReviewSection({
 
 const styles = StyleSheet.create({
   root: { gap: spacing.md },
+  // The switch keeps its own row so the label and its hint wrap rather than squeezing the track.
+  toggle: { paddingHorizontal: spacing.xs },
   // A fixed height gives the pinch-zoom canvas something to fill; the sheet gives it much more.
   preview: { height: 200, backgroundColor: '#FFFFFF', borderRadius: 8, overflow: 'hidden' },
   original: { height: 420, backgroundColor: '#FFFFFF', borderRadius: 8, overflow: 'hidden' },

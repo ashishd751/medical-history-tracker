@@ -32,6 +32,16 @@ export interface DraftScan {
   readonly extraction: ExtractionResult;
   readonly previewRelPath: string | null;
   readonly stagedId: string;
+  /**
+   * The user's **Handwritten** switch, or `null` while they have not touched it (ADR-074).
+   *
+   * It is in the draft, not in component state, because the handoff's rule is that the toggle is
+   * authoritative *and* survives a kill: a restored draft must come back with the banner in exactly
+   * the state the user left it.
+   */
+  readonly handwritingOverride: boolean | null;
+  /** True once the user tapped "I've checked everything"; the strong banner never returns after it. */
+  readonly handwritingAcknowledged: boolean;
 }
 
 export interface DraftPayload {
@@ -219,6 +229,8 @@ function parseScan(value: unknown, attachments: readonly StagedAttachment[]): Dr
     extraction?: unknown;
     previewRelPath?: unknown;
     stagedId?: unknown;
+    handwritingOverride?: unknown;
+    handwritingAcknowledged?: unknown;
   };
   const extraction = extractionResultSchema.safeParse(candidate.extraction);
   if (!extraction.success) return null;
@@ -228,7 +240,18 @@ function parseScan(value: unknown, attachments: readonly StagedAttachment[]): Dr
     typeof candidate.previewRelPath === 'string' && isRelativeStoredPath(candidate.previewRelPath)
       ? candidate.previewRelPath
       : null;
-  return { extraction: extraction.data, previewRelPath, stagedId };
+  // A draft written before the toggle existed has neither field: an untouched override and an
+  // unacknowledged banner, which is the conservative reading and the one the detector alone implies.
+  const handwritingOverride =
+    typeof candidate.handwritingOverride === 'boolean' ? candidate.handwritingOverride : null;
+  const handwritingAcknowledged = candidate.handwritingAcknowledged === true;
+  return {
+    extraction: extraction.data,
+    previewRelPath,
+    stagedId,
+    handwritingOverride,
+    handwritingAcknowledged,
+  };
 }
 
 /**

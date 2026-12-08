@@ -75,6 +75,13 @@ export interface ExtractedMedication {
    * the other candidates; empty when the formulary has nothing close, which is not an error.
    */
   readonly nameCandidates: readonly DrugNameCandidate[];
+  /**
+   * The token exactly as the engine read it, for the "As read: …" chip (ADR-076).
+   *
+   * Present whenever the matcher saw the name at all — including when it auto-corrected it — so the
+   * review screen can always offer the literal reading back. `null` for a row the matcher never saw.
+   */
+  readonly readAs?: string | null;
   /** `500 mg`, as printed. */
   readonly strength: string | null;
   /** `tablet`, `capsule`, `syrup`, … in words. */
@@ -113,6 +120,24 @@ export interface ExtractionResult {
   readonly medications: readonly ExtractedMedication[];
   /** The prescription section only (from the Rx marker to the advice), for the record field (ADR-073). */
   readonly rxText?: string | null;
+  /**
+   * The handwriting verdict the scan pipeline recorded (ADR-074).
+   *
+   * Optional so an extraction written before Phase 7's UI half — a draft, a backup — still parses and
+   * simply carries no verdict; `null` and "absent" mean the same thing to the review screen, which
+   * then trusts the user's toggle alone. The full signal table is deliberately not stored: what the
+   * banner and the gate need is `likely`, and the rest is kept for the support question "why?".
+   */
+  readonly handwriting?: ExtractionHandwriting | null;
   /** The raw recognised text, capped by `capOcrText`. Shown in the collapsible section. */
   readonly text: string;
+}
+
+/** What the pipeline stores about the handwriting verdict (ADR-074). */
+export interface ExtractionHandwriting {
+  readonly likely: boolean;
+  /** 0..1, the detector's strongest-single-signal score. */
+  readonly score: number;
+  /** Which rules fired: `dictionary`, `irregularity`, `confidence`, `prescription-fallback`. */
+  readonly reasons: readonly string[];
 }

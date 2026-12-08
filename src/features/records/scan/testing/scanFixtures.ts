@@ -50,7 +50,13 @@ export function syntheticExtraction(overrides: Partial<ExtractionResult> = {}): 
     medications: [
       {
         name: { value: 'Syntheticmed', confidence: 0.7, status: 'check' },
-        nameCandidates: [],
+        // What the formulary offered, and the literal token, so the review screen can show chips
+        // (ADR-076). Invented names only.
+        nameCandidates: [
+          { name: 'Syntheticmed A', score: 0.81 },
+          { name: 'Syntheticmed B', score: 0.74 },
+        ],
+        readAs: 'Syntheticrned',
         strength: '500 mg',
         form: 'tablet',
         dose: '1 tablet',
@@ -90,7 +96,10 @@ export function syntheticReadings(...confidences: number[]): ExtractionResult['r
 }
 
 /** A record draft as `/scan` writes it, ready for `parseDraft`. */
-export function syntheticScanDraft(extraction: ExtractionResult = syntheticExtraction()): string {
+export function syntheticScanDraft(
+  extraction: ExtractionResult = syntheticExtraction(),
+  handwriting: { readonly override?: boolean | null; readonly acknowledged?: boolean } = {},
+): string {
   const draftId = SYNTHETIC_DRAFT_ID;
   return JSON.stringify({
     recordId: null,
@@ -112,6 +121,9 @@ export function syntheticScanDraft(extraction: ExtractionResult = syntheticExtra
       extraction,
       previewRelPath: `staging/${draftId}/${SYNTHETIC_STAGED_ID}.jpg`,
       stagedId: SYNTHETIC_STAGED_ID,
+      // The user's own verdict, absent from a draft written before it existed (ADR-074).
+      handwritingOverride: handwriting.override ?? null,
+      handwritingAcknowledged: handwriting.acknowledged ?? false,
     },
   });
 }

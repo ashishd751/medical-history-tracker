@@ -120,13 +120,33 @@ approval. Never start the next phase unprompted.
       authoritative user toggle), **calibrated on the owner's 18 labelled samples** and measured on both
       engines: every sample labelled handwritten is flagged; printed false positives 0/9 on iOS and 3/9 on
       Android. See ADR-071 and `docs/PHASE7-PROGRESS.md` (T9).
-- [ ] Persistent handwriting banner, save gate, candidate chips
+- [x] Persistent handwriting banner, save gate, candidate chips
+      — the detector now runs in the scan pipeline and its verdict lands in `attachment.handwriting_likely`
+      (ADR-074); the review screen shows a strong, non-dismissible handwriting banner with **View
+      original** / **I've checked everything**, an authoritative **Handwritten** switch, a Check chip on
+      **every** pre-filled value while the page is handwritten, and a save gate that opens on an
+      unacknowledged banner or any remaining chip (ADR-074); drug names carry up to three formulary
+      candidates plus **As read: …** (ADR-076), and an unconfirmed scanned row says **“Read from a scan,
+      not checked”** in the record detail until it is tapped (ADR-077). The banner, the switch, the
+      value chips and the gate are verified on **both** platforms (T2), and so are the candidate chips
+      (T3) and the detail tag (T4) — including that the tap replaces the name, clears the row's chip and
+      stamps `reviewed_at`; a Maestro flow walks the banner, the gate, a dismissal that saves nothing,
+      a removed reading's chip and the discard dialog on both platforms (T5, D10). The crop step was
+      decided against and **not shipped** (ADR-075). Vitals printed on a page pre-fill the form and
+      reach the profile on both platforms (A4), and a blood group read from a scan asks before it
+      replaces a stored one — it is now also applied when the profile has none, which the walk-through
+      found was being dropped (ADR-078). See `docs/PHASE7-PROGRESS.md`.
 - [x] Owner-review fixes after the first hands-on session (ADR-073): prescription text is the Rx
       section, weight ignores birth weight, the duplicate-key warning is gone, current medication
       moved from Home to Profile, and a medication can be stopped without deleting its record.
-- [ ] Thresholds tuned on real samples; honest accuracy table in DECISIONS.md
-      — detection thresholds are now measured (ADR-071); **field-level accuracy** (drug names, doses,
-      frequencies) still awaits correct answers from the owner.
+- [x] Thresholds tuned on real samples; honest accuracy table in DECISIONS.md
+      — **both measured.** Detection thresholds are in ADR-071; field-level accuracy and timings are in
+      **ADR-080**: printed medicine names 17/27 (Apple Vision) and 16/27 (ML Kit), handwritten names
+      **0/16 on both**, printed doses 10/17 and 2/16, OCR 1096 ms/page and 195 ms/page, rasterising 77
+      and 53 ms/page. The formulary lookup is 58 ms cold / ~1.2 ms warm. The measurement also found and
+      fixed the fresh-install message (a new phone was told to "try again" when the model had never been
+      downloaded). Reproduce with `scripts/scan-accuracy.mjs`; `docs/TESTING.md` section 14 has the
+      commands.
 
 ## Phase 8 — Polish and release
 

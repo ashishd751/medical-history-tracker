@@ -94,6 +94,10 @@ apps, and on iOS 27 the photo picker presents but the dev client's floating menu
 Maestro's taps inside it, so a flow would be flaky and misleading. The pipeline underneath is
 covered by Jest (`attachmentService.test.ts`, `fileStore.test.ts`, `fileSweeper.test.ts`).
 
+The **document** picker is a different story: the scan flow below drives it on both platforms, and
+the rules it learned (anchor the file-name pattern, keep the name short) apply to any flow that has
+to hand the app a file.
+
 What does work, and is worth reusing:
 
 - **Android**: `adb shell input tap <x> <y>` on the picker's grid selects a photo; Maestro then
@@ -164,3 +168,40 @@ the header comment.
 The Files picker is a separate process. Maestro reads its hierarchy and can tap its chrome (Cancel
 works), but tapping a document — by element, double tap, or computed coordinates — never selects it,
 so every restore flow stops at that step on iOS. Use a device by hand for the iOS restore checks.
+
+## Scan and handwriting (Phase 6/7)
+
+The two scan flows are different from the ones above: they need a document, and the document has to
+be synthetic. `scripts/make-scan-fixture.mjs` writes two single-page PDFs (an invented laboratory and
+an invented prescription, both labelled "test fixture") so the flows run from a clean clone:
+
+```bash
+node scripts/make-scan-fixture.mjs --out .maestro/fixtures
+adb push .maestro/fixtures/lab-fixture.pdf /sdcard/Download/          # Android
+# iOS: drag the same file into the simulator and save it to "On My iPhone"
+# (the simulator's Files storage is a directory under the device's AppGroup container)
+```
+
+| Flow                           | Device                                            | What it proves                                                                                                                                                                                                                                                                                                      |
+| ------------------------------ | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scan/upload-and-review.yaml`  | both                                              | pick a PDF, review the prefill, the gate appears, "Review" saves nothing, "Save anyway" lands on the record detail                                                                                                                                                                                                  |
+| `scan/handwriting-review.yaml` | both                                              | the Handwritten switch raises the strong banner (both actions, it survives View original), the gate appears with its own wording, a scrim tap dismisses it and saves nothing, a removed reading drops its chip, and Back asks before discarding one way and discards the other                                      |
+| `scan/no-model.yaml`           | Android on an image with no Play Store or network | a fresh install whose ML Kit text model was never downloaded says **"The text reader is not ready on this device yet. Connect to the internet once, then try again."**, opens no form and saves nothing (T8/A6, ADR-080). Run it on a second AVD: `maestro --device emulator-5556 test .maestro/scan/no-model.yaml` |
+
+`handwriting-review.yaml` uses the **switch** to raise the warning rather than a handwritten photo:
+the document stays regenerable, and a real handwritten page never enters the repository. The
+detector's own accuracy is measured in `handwriting.test.ts` and ADR-071.
+
+Traps these two cost real time:
+
+- **`text:` matches accessibility labels as well as text, and first match wins.** Android's
+  DocumentsUI grid puts a `Preview the file lab-fixture.pdf` badge above the file name, so a pattern
+  like `.*lab-fixture.*` taps the **badge** and opens a PDF viewer instead of handing the file back.
+  Anchor the pattern to the name (`^${DOC}.*`) — the viewer looks exactly like a slow scan.
+- **Keep the file name short.** A long name is truncated with an ellipsis in Android's grid, and the
+  ellipsis does not match the pattern.
+- **iOS's Files picker shows the name without its extension**, so the pattern has to tolerate both
+  forms; the same flow uses the stem.
+- **A tap at `50%,6%` never dismisses a dialog on iOS** — that is the status bar, which iOS eats.
+  Use a point below it and above the dialog (`50%,20%`).
+- **The dev client's floating menu button sits over the top-right corner** and swallows taps there.

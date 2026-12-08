@@ -453,13 +453,76 @@ the app's data.
 **What cannot be automated.** The system document picker is outside the app's accessibility tree on
 both platforms, so "choose the zip from Files/Downloads" is a manual step; a Maestro flow can cover
 
-## Measuring handwriting detection on the real samples (Phase 7)
+## 13c. Scan flows and the handwriting checks (Phase 6/7)
+
+The two scan flows need a document, and it must be synthetic. Generate it, then put it where each
+platform's picker looks:
+
+```bash
+node scripts/make-scan-fixture.mjs --out .maestro/fixtures
+adb push .maestro/fixtures/lab-fixture.pdf .maestro/fixtures/rx-fixture.pdf /sdcard/Download/
+
+# iOS: the Files app's "On My iPhone" storage is a directory inside the simulator's container
+D=~/Library/Developer/CoreSimulator/Devices/$UDID/data/Containers/Shared/AppGroup/*/'File Provider Storage'
+cp .maestro/fixtures/*.pdf $D/
+```
+
+```bash
+maestro --device emulator-5554 test .maestro/scan/handwriting-review.yaml
+maestro --device emulator-5554 test .maestro/scan/upload-and-review.yaml
+# the same two on the simulator UDID
+```
+
+`handwriting-review.yaml` walks the warning, the gate, a scrim dismissal that saves nothing, a removed
+reading's chip and the discard dialog; `upload-and-review.yaml` walks a full save. **`rx-fixture.pdf`
+carries vitals and a blood group**, so it is also the document for the A4/A5 walk-through: save it with
+the profile's blood type set to something else and the "Change blood type?" question appears; change the
+group in Profile first to force that.
+
+### Reading the draft out of a device (this is how T3/T4 were checked)
+
+A scan that has not been saved lives only in `app_setting` (`draft.record`), so the fields, the
+handwriting verdict and the override can be read directly:
+
+```bash
+# Android
+adb exec-out run-as com.ashishd751.medicalhistory cat files/SQLite/medical-history.db > /tmp/and.db
+adb exec-out run-as com.ashishd751.medicalhistory cat files/SQLite/medical-history.db-wal > /tmp/and.db-wal
+# iOS
+APP=$(xcrun simctl get_app_container booted com.ashishd751.medicalhistory data)
+cp "$APP/Documents/SQLite/medical-history.db" /tmp/ios.db
+cp "$APP/Documents/SQLite/medical-history.db-wal" /tmp/ios.db-wal
+
+sqlite3 /tmp/and.db "select value from app_setting where key='draft.record';" | python3 -m json.tool | less
+sqlite3 /tmp/and.db "select name, source, reviewed_at from medication order by rowid desc limit 5;"
+sqlite3 /tmp/and.db "select kind, v1, v2, measured_on from measurement order by rowid desc limit 5;"
+sqlite3 /tmp/and.db "select role, handwriting_likely from attachment order by created_at desc limit 2;"
+```
+
+Pull the `-wal` too, or you will read stale rows. `reviewed_at` NULL means nobody confirmed that value;
+`handwriting_likely` NULL means the page was never read by the detector.
+
+### Two traps that cost time
+
+- Maestro's `text:` also matches **accessibility labels**, and the first match wins. Android's
+  DocumentsUI grid puts a `Preview the file <name>` badge above the name, so `.*<name>.*` taps the badge
+  and opens a PDF viewer — which looks exactly like a slow scan. Anchor it: `^<name>.*`.
+- A tap at `50%,6%` is inside iOS's status bar, so it never reaches a dialog's scrim. Use `50%,20%`.
+
+## 14. Measuring handwriting detection and field accuracy on the real samples (Phase 7)
 
 `app/dev/measure.tsx` is a developer-only screen (route `/dev/measure`, linked from nowhere) that reads
 every image and PDF in the app's `Documents/measure/` folder, runs the platform engine over each one
 (PDFs rasterised, first three pages), scores the page with `assessHandwriting` twice — signals only, and
-with the prescription fallback — and writes `measure/report-<engine>.json` beside them. It is how the
-tables in ADR-071 were produced.
+with the prescription fallback — parses it with the prescription parser, and writes
+`measure/report-<engine>.json` beside them. It is how the tables in ADR-071 (the detector) and ADR-080
+(field accuracy and timings) were produced. Each row carries the timings (`prepareMs`, `rasterizeMs`,
+`recognizeMs`, `parseMs`), the line-confidence stats, and the medicines as objects — the raw token, the
+corrected name, the candidates, dose, frequency and duration — so both questions can be answered from
+one run.
+
+Open it on a running dev client: `xcrun simctl openurl booted "medicalhistory://dev/measure"` /
+`adb shell am start -a android.intent.action.VIEW -d "medicalhistory://dev/measure"`. It starts on mount.
 
 ```bash
 # iOS: copy the labelled samples into the simulator's app container
@@ -491,5 +554,43 @@ adb shell rm -rf /data/local/tmp/samples
 
 The labels (which sample is handwritten) live only in the git-ignored `private-samples/LABELS.md`; the
 report files must never be committed, because they name real files and real documents.
+
+### Field accuracy and timings (T8, ADR-080)
+
+Pull both reports into one directory and compare them with the transcribed answer sheet:
+
+```bash
+mkdir -p /tmp/measure
+cp "$IOS/Documents/measure/report-apple-vision.json" /tmp/measure/
+adb shell "run-as com.ashishd751.medicalhistory cat files/measure/report-ml-kit.json" \
+  > /tmp/measure/report-ml-kit.json
+
+node scripts/scan-accuracy.mjs \
+  --answers private-samples/answers.json \
+  --reports /tmp/measure
+```
+
+`private-samples/answers.json` is the label sheet's own answers, one row per medicine (`name`, `dose`,
+`perDay`), written by hand from `LABELS.md`; it stays git-ignored with the samples. The script prints
+**counts and medians only** — per engine: names as read (before the formulary), names after correction,
+top-3 coverage, printed doses and frequencies, invented rows, how many names the matcher changed and how
+many of those were right, OCR and rasterising time per page, and the printed-page line confidence — which
+is exactly the shape that can be pasted into an ADR.
+
+### A fresh Android install with no text model (A6)
+
+Use a **second** AVD built on a `google_apis` image (no Play Store, no network) rather than clearing
+Google Play services on the emulator you test scans on — `pm clear` would leave that device without an
+OCR model and, offline, no way to get one back:
+
+```bash
+$ANDROID_HOME/emulator/emulator -avd mht_api36 -no-window -no-audio -no-boot-anim -no-snapshot \
+  -gpu swiftshader_indirect &
+until [ "$(adb -s emulator-5556 shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; do sleep 2; done
+adb -s emulator-5556 install -r <the base.apk pulled from the working emulator>
+adb -s emulator-5556 reverse tcp:8081 tcp:8081
+adb -s emulator-5556 push .maestro/fixtures/rx-fixture.pdf /sdcard/Download/
+maestro --device emulator-5556 test .maestro/scan/no-model.yaml
+```
 
 Home → Back up → Create → share sheet → cancel only.

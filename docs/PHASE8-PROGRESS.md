@@ -20,7 +20,7 @@ unticked with a note under it. This file is updated **in the same commit as the 
 - [x] **T0** Branch + this file + baseline gate + commit
 - [x] **T1** CI green: three Expo patch upgrades, native rebuild, `expo-doctor` 20/20, CI-stability decision
 - [x] **T2** Release pipeline early: Android APK + iOS Release-simulator build, clean install, smoke, fix release-only defects
-- [ ] **T3** Hygiene: C5, C6, C7
+- [x] **T3** Hygiene: C5, C6, C7
 - [ ] **T4** P6 branding (icon, splash, AppLogo, docs/ASSETS.md, ADR)
 - [ ] **T5** P1 Records table view
 - [ ] **T6** P7 medication end date; P10 erase all data; P4 + P11 empty/error states, error boundary, startup failure screen
@@ -98,39 +98,40 @@ system file picker rather than in the app. Queued for T3.
 - The iOS simulator's app data was cleared by a dev flow's `clearState` before this was noticed; the
   pre-phase database was copied to `/tmp/mht-safety/` first and the device is restored at the end
   (recorded in the final report).
+  | T3 | _this commit_ | rewrote the Phase 7 "where the session stopped" paragraph; renamed the ambiguous ADR-071 continuation heading; deleted `assets/expo.icon/` and `assets/images/favicon.png` after grepping for references (none); fixed the stale `lab-3page.pdf` tap in `.maestro/scan/upload-and-review.yaml`; ran `npm test -- --ci` four times | **C5** done: the Phase 7 file now states the truth (T0–T9 done, T10 the only unticked box, carried to Phase 8 as C2), the continuation heading reads `ADR-071 continuation — calibration on the real samples`, the Expo template art is gone and nothing referenced it, the stale flow step names a file the generator actually writes. **C6** done: cause is arithmetic (12 cores → 12 workers × RN preset + real SQLite), fix is `maxWorkers: '50%'` + `workerIdleMemoryLimit: '512MB'` (ADR-083); four consecutive runs: 98 suites / 863 tests passing, no worker restart. **C7**: MIT `LICENSE` added, decision and the open confirmation recorded (ADR-084); `THIRD_PARTY_NOTICES.md` belongs to P5 and is generated there. |
 
 ## 4. Traceability status
 
 One row per deliverable. `TODO` means no evidence yet. Never `DONE` without the observation in
 section 2 having actually been made.
 
-| ID             | Status                                  | Evidence                                                                                                                       |
-| -------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| P1             | TODO                                    |                                                                                                                                |
-| P2             | TODO                                    |                                                                                                                                |
-| P3             | TODO                                    |                                                                                                                                |
-| P4             | TODO                                    |                                                                                                                                |
-| P5             | TODO                                    |                                                                                                                                |
-| P6             | TODO                                    |                                                                                                                                |
-| P7             | TODO                                    |                                                                                                                                |
-| P8             | TODO                                    |                                                                                                                                |
-| P9             | TODO                                    |                                                                                                                                |
-| P10            | TODO                                    |                                                                                                                                |
-| P11            | TODO                                    |                                                                                                                                |
-| P12            | TODO                                    |                                                                                                                                |
-| R1             | TODO                                    |                                                                                                                                |
-| R2             | TODO                                    |                                                                                                                                |
-| R3             | TODO                                    |                                                                                                                                |
-| R4             | TODO                                    |                                                                                                                                |
-| R5             | TODO                                    |                                                                                                                                |
-| R6             | TODO                                    |                                                                                                                                |
-| R7             | TODO                                    |                                                                                                                                |
-| R8             | TODO                                    |                                                                                                                                |
-| C1             | TODO                                    |                                                                                                                                |
-| C2             | TODO                                    |                                                                                                                                |
-| C3             | TODO                                    |                                                                                                                                |
-| C4 (CI)        | DONE locally; real CI run AWAITING ASHU | three patches upgraded, doctor 20/20, deterministic `versions:check` in CI, doctor moved to a scheduled advisory job (ADR-081) |
-| C5             | TODO                                    |                                                                                                                                |
-| C6             | TODO                                    |                                                                                                                                |
-| C7             | TODO                                    |                                                                                                                                |
-| Sign-off (4.3) | TODO                                    |                                                                                                                                |
+| ID             | Status                                               | Evidence                                                                                                                       |
+| -------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| P1             | TODO                                                 |                                                                                                                                |
+| P2             | TODO                                                 |                                                                                                                                |
+| P3             | TODO                                                 |                                                                                                                                |
+| P4             | TODO                                                 |                                                                                                                                |
+| P5             | TODO                                                 |                                                                                                                                |
+| P6             | TODO                                                 |                                                                                                                                |
+| P7             | TODO                                                 |                                                                                                                                |
+| P8             | TODO                                                 |                                                                                                                                |
+| P9             | TODO                                                 |                                                                                                                                |
+| P10            | TODO                                                 |                                                                                                                                |
+| P11            | TODO                                                 |                                                                                                                                |
+| P12            | TODO                                                 |                                                                                                                                |
+| R1             | TODO                                                 |                                                                                                                                |
+| R2             | TODO                                                 |                                                                                                                                |
+| R3             | TODO                                                 |                                                                                                                                |
+| R4             | TODO                                                 |                                                                                                                                |
+| R5             | TODO                                                 |                                                                                                                                |
+| R6             | TODO                                                 |                                                                                                                                |
+| R7             | TODO                                                 |                                                                                                                                |
+| R8             | TODO                                                 |                                                                                                                                |
+| C1             | TODO                                                 |                                                                                                                                |
+| C2             | TODO                                                 |                                                                                                                                |
+| C3             | TODO                                                 |                                                                                                                                |
+| C4 (CI)        | DONE locally; real CI run AWAITING ASHU              | three patches upgraded, doctor 20/20, deterministic `versions:check` in CI, doctor moved to a scheduled advisory job (ADR-081) |
+| C5             | DONE                                                 | stale paragraph rewritten, ADR-071 heading disambiguated, template art deleted, stale flow step fixed                          |
+| C6             | DONE                                                 | 12-core arithmetic; `maxWorkers: '50%'` + 512 MB worker recycle (ADR-083); four clean runs                                     |
+| C7             | PARTLY (LICENSE + decision done; notices file is P5) | MIT `LICENSE` added, ADR-084; `THIRD_PARTY_NOTICES.md` generated in T9                                                         |
+| Sign-off (4.3) | TODO                                                 |                                                                                                                                |

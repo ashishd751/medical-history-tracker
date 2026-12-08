@@ -57,12 +57,13 @@ except where a deliverable below depends on them.
       — the gate report below is the final one: five checks plus `expo-doctor`, 98 suites / 863 tests,
       and the devices left with the owner's media in place and the records this session made deleted.
 
-**Where the 2 Dec session stopped:** T0–T2 are done and verified on both platforms; **T3 is the first
-unticked box**. Everything from T3 down is untouched — no candidate-chip UI, no detail tag, no Maestro
-flows in `.maestro/scan/`, no crop spike, no accuracy tables, no docs pass, no Phase 4/5 device work.
-The three Phase 7 walk-through items T2 could not cover (a real force-stop with the banner
-unacknowledged, the toggle on a **printed** sample on a device, and large-text/360 dp layout of the new
-banner and switch) are written under T2 and are still open.
+**Where the phase ended:** T0 to T9 are done and verified on both platforms, and the work shipped in
+PR #8 (`735a915`). **T10 is the only unticked box**: the Phase 4 and Phase 5 device checks and the PDF
+pagination proof. Those were closed on the owner's word rather than by measurement, so they moved to
+Phase 8 as carried-over debts C2 (pagination) and the release-mode device pass. The three walk-through
+items T2 could not cover at the time (a real force-stop with the banner unacknowledged, the toggle on a
+**printed** sample on a device, and the large-text/360 dp layout of the banner and switch) were covered
+in the later sessions and are recorded in T2's evidence row.
 
 ## Restate-before-build log
 

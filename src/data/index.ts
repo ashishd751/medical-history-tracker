@@ -1,6 +1,7 @@
 import { type AppRepositories, getRepositories } from './repositories';
 
 export { type AppDatabase, DATABASE_NAME, getAppDatabase, resetAppDatabase } from './db';
+export { eraseAllRows } from './erase';
 export {
   createExpoFileSystemPort,
   createFileStore,

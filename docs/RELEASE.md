@@ -122,13 +122,22 @@ The simulator needs no signing. This is a real Release build: JavaScript is bund
 
 Signing in to Xcode is step one of two; the second is a bundle identifier Xcode is allowed to sign.
 
+**The team is pinned in `app.json`** (`ios.appleTeamId` = `J3STKWSUL3`, the owner's Personal Team), so
+`npx expo prebuild --no-install` writes `DEVELOPMENT_TEAM` into the generated project every time.
+Choosing the team by hand in Xcode also works, but a later prebuild silently discards it.
+
+To find your own Team ID: Xcode → **Settings → Accounts → click the Apple ID row** (not the "Sign In…"
+button); the _Team_ section lists the Personal Team with its 10-character ID. Or
+`developer.apple.com → Account → Membership details`.
+
 1. Open `ios/MedicalHistory.xcworkspace` in Xcode.
-2. Target `MedicalHistory` → **Signing & Capabilities** → tick _Automatically manage signing_ →
-   choose your Personal Team.
-3. If Xcode says the bundle identifier is already taken, append something unique (your initials), then
-   set the same value in `app.json` → `expo.ios.bundleIdentifier` and re-run
-   `npx expo prebuild --no-install` so the two never disagree.
-4. Plug the iPhone in, unlock it, tap **Trust**, select it as the destination, press **Run**.
+2. Target `MedicalHistory` → **Signing & Capabilities** → tick _Automatically manage signing_ → pick
+   your **Personal Team** (already selected from `appleTeamId`).
+3. If Xcode says the bundle identifier is taken, use a unique one, set the same value in
+   `app.json` → `expo.ios.bundleIdentifier`, then `npx expo prebuild --no-install` and
+   `cd ios && pod install`. A different bundle id is a _different app_, so export a backup first.
+4. **Connect the iPhone before choosing the team**: a Personal Team must register the device to mint a
+   profile. Unlock the phone, tap **Trust**, select it as the destination, press **Run** (⌘R).
 
 **On the phone, once** — this is the part people miss:
 

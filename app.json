@@ -11,7 +11,8 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.ashishd751.medicalhistory",
-      "buildNumber": "1"
+      "buildNumber": "1",
+      "appleTeamId": "J3STKWSUL3"
     },
     "android": {
       "package": "com.ashishd751.medicalhistory",

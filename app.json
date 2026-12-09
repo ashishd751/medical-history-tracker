@@ -29,6 +29,7 @@
       "expo-router",
       "./plugins/withReleaseManifest.js",
       "./plugins/withMlKitKeepRules.js",
+      "./plugins/withReleaseSigning.js",
       [
         "expo-splash-screen",
         {

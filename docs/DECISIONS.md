@@ -2492,3 +2492,37 @@ which is a test, not a product.
 **Tests.** `recordFormSchema.medicationEnd.test.ts` covers the empty case, an end date on and after the
 record date, one before it (asserting both the message and the field path), a non-date, and the mapping
 to `null`/ISO. The backup drift test stays green because the column predates the phase.
+
+## ADR-088 The release APK is signed with the owner's own key, never the debug key
+
+The first "release" APK this phase produced was signed by `CN=Android Debug`. That is what Expo's
+generated `android/app/build.gradle` does — `signingConfig signingConfigs.debug` inside the release
+build type — and it is invisible until the day an update is installed over an older copy, at which
+point the phone refuses and the only recovery costs a backup/uninstall/reinstall cycle. The APK was
+also going to be handed to family phones, where "signed with a debug key that expires in a year and is
+shared by every Android developer" is not a signature at all.
+
+**Decision.**
+
+1. One release keystore, created once with `keytool` and kept **outside the repository** at
+   `~/mht-keys/medical-history-release.keystore` (PKCS12, RSA 4096, 10,000 days, alias
+   `medical-history`), with its password in `~/mht-keys/keystore-password.txt` (mode 600). The
+   repository's `.gitignore` and the pre-commit hook already refuse `*.keystore`, `*.jks`, `*.p12`.
+2. `plugins/withReleaseSigning.js` patches the generated Gradle file (which is git-ignored, so a
+   plugin is the only durable form) to add a `release` signing config that reads
+   `MHT_KEYSTORE`, `MHT_KEYSTORE_PASSWORD`, `MHT_KEY_ALIAS`, `MHT_KEY_PASSWORD` from the environment
+   or from the git-ignored `android/gradle.properties`, and to point the **release** build type at it.
+3. If the keystore path is missing, the build **fails** with a sentence saying so. A silent fallback to
+   the debug key is the failure mode this ADR exists to prevent.
+4. The debug build type keeps the debug key. An earlier regex in the plugin matched the first
+   `signingConfig signingConfigs.debug` in the file — which is the _debug_ build type — and would have
+   signed debug builds with the release key; the plugin now replaces the release block by its exact
+   generated text, and `apksigner verify --print-certs` is part of the release checklist for both
+   reasons.
+
+**Verified.** `apksigner verify --print-certs` on the rebuilt artifact reports
+`CN=Ashish Deshpande, OU=Family, O=Medical History, L=Pune, ST=Maharashtra, C=IN` (previously
+`CN=Android Debug`); the APK installs on a clean emulator, completes onboarding, shows the About card
+and erases all data. **The keystore is the owner's to keep**: if it and its password are lost, every
+installed copy can no longer be updated in place, and the recovery is the backup/uninstall/reinstall
+path in `docs/RELEASE.md`.

@@ -37,6 +37,16 @@ only the build numbers.
 ```
 ~/mht-keys/medical-history-release.keystore     # PKCS12, RSA 4096, 10,000 days, alias `medical-history`
 ~/mht-keys/keystore-password.txt                # its password, chmod 600
+~/mht-keys/release.env                          # the four MHT_* values below, chmod 600
+```
+
+`release.env` is what `npm run release:android` reads, so no value has to be exported by hand:
+
+```
+MHT_KEYSTORE=/Users/<you>/mht-keys/medical-history-release.keystore
+MHT_KEYSTORE_PASSWORD=…
+MHT_KEY_ALIAS=medical-history
+MHT_KEY_PASSWORD=…
 ```
 
 The keystore is **outside the repository**; `android/` is generated and git-ignored, and no password is
@@ -59,23 +69,23 @@ installed", and the only way forward is to export a backup from the app, uninsta
 APK and restore the backup. Keep the password with the keystore and back both up; if they are lost,
 that backup/uninstall/reinstall path is the recovery, with a new key.
 
-### 3.2 Build
+### 3.2 Build — one command
+
+```bash
+npm run release:android
+```
+
+`scripts/release-android.sh` loads the four values from **`~/mht-keys/release.env`** (mode 600,
+outside the repository), builds, then **verifies the signature and fails if it is the debug key**,
+prints the permissions, copies the APK to `~/Desktop/medical-history-<version>.apk` and prints its
+size, SHA-256 and `versionCode`. Override the env file's location with `MHT_RELEASE_ENV`.
+
+Do not export the variables by hand: the whole point of the script is that the same four values are
+used every time. If you prefer to run Gradle directly, the underlying command is:
 
 ```bash
 cd android
-export MHT_KEYSTORE=$HOME/mht-keys/medical-history-release.keystore
-export MHT_KEYSTORE_PASSWORD=$(cat $HOME/mht-keys/keystore-password.txt)
-export MHT_KEY_ALIAS=medical-history
-export MHT_KEY_PASSWORD=$MHT_KEYSTORE_PASSWORD
-./gradlew :app:assembleRelease
-```
-
-Output: `android/app/build/outputs/apk/release/app-release.apk`. Name it with the version and record
-the checksum:
-
-```bash
-cp android/app/build/outputs/apk/release/app-release.apk ~/Desktop/medical-history-1.0.0.apk
-shasum -a 256 ~/Desktop/medical-history-1.0.0.apk
+./gradlew :app:assembleRelease     # with the MHT_* variables in the environment or gradle.properties
 ```
 
 ### 3.3 Verify before sharing

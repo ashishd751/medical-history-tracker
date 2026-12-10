@@ -37,7 +37,7 @@ appId: com.ashishd751.medicalhistory
 - extendedWaitUntil:
     visible: 'Downloads'
     timeout: 20000
-- tapOn: 'lab-3page.pdf'
+- tapOn: 'lab-fixture.pdf'
 
 # --- Review ----------------------------------------------------------------
 - extendedWaitUntil:

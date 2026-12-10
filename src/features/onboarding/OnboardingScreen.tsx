@@ -23,6 +23,7 @@ import {
   AppChoiceGrid,
   AppDateField,
   AppField,
+  AppLogo,
   AppScreen,
   AppText,
   sexLabel,
@@ -197,6 +198,7 @@ export function OnboardingScreen() {
 
         {step === 0 ? (
           <View style={styles.step}>
+            <AppLogo size={72} />
             <AppText variant="subtitle" accessibilityRole="header">
               {strings.onboarding.step1Title}
             </AppText>

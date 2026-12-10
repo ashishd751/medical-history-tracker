@@ -90,6 +90,20 @@ scripts/make-scan-fixture.mjs --out .maestro/fixtures` (`.maestro/fixtures/` is 
   raw ISO date in the UI.
 - Measurements are stored in metric; convert only at display time.
 
+## Releasing
+
+- **Android APK:** `npm run release:android` — it reads the four `MHT_*` signing values from
+  `~/mht-keys/release.env` (outside the repo, mode 600), builds, **refuses a debug-signed APK**,
+  prints permissions and the checksum, and copies the artifact to `~/Desktop`. Never export the
+  variables by hand and never commit a keystore or its password (ADR-088, `docs/RELEASE.md`).
+- **iOS:** Release build for the simulator is unsigned and can be built and installed locally; a real
+  iPhone needs the owner's Apple ID in Xcode (Personal Team) plus **Trust** and **Developer Mode** on
+  the phone, and the build expires after 7 days. See `docs/RELEASE.md` §4.
+- **Versioning:** `expo.version`, `expo.ios.buildNumber` and `expo.android.versionCode` in `app.json`
+  move together; `versionCode` must increase for every Android update.
+- **After any `app.json` change** (bundle id, plugins, icons, version) run
+  `npx expo prebuild --no-install` and, on macOS, `cd ios && pod install` — then rebuild.
+
 ## Before every commit
 
 ```bash

@@ -37,7 +37,7 @@ const snapshot: ProfileSnapshot = {
   bmiCategory: 'normal',
   bloodPressure: { systolic: 128, diastolic: 82, measuredOn: '2026-03-01' },
   bloodType: 'O+',
-  medications: [{ id: 'm1', name: 'Synthetic Metformin' }],
+  medications: [{ id: 'm1', name: 'Synthetic Metformin', endOn: null }],
 };
 
 const session: SessionState = {

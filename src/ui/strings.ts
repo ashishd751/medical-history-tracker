@@ -7,6 +7,7 @@ export const strings = {
     name: 'Medical History',
     disclaimer: 'Informational only, not medical advice.',
     offline: 'All data stays on this device.',
+    logoLabel: 'Medical History logo',
   },
   common: {
     save: 'Save',
@@ -290,9 +291,15 @@ export const strings = {
     candidateHint: 'Tap the right name:',
     /** The literal engine reading, offered back as a chip beside the formulary candidates (ADR-076). */
     readAs: (token: string) => `As read: ${token}`,
+    /** A medication's optional end date, shown under its dose line (P7). */
+    medicationUntil: (date: string) => `until ${date}`,
     dose: 'Dose',
     frequency: 'Frequency',
     duration: 'Duration',
+    /** Optional course end date (P7). */
+    endDate: 'End date (optional)',
+    endBeforeStart: 'The end date cannot be before the record date.',
+    endDateInvalid: 'Choose a valid end date.',
     prescription: 'Prescription text',
     readings: 'Test readings',
     readingName: 'Test',
@@ -430,11 +437,35 @@ export const strings = {
     bmiWho: 'WHO',
     bmiHint: 'Ask a clinician which reference applies to you.',
     about: 'About',
+    dangerZone: 'Danger zone',
+    eraseTitle: 'Erase all data on this phone',
+    eraseBody:
+      'This removes every person, record, attachment and setting from this phone. Backups you saved elsewhere are not touched.',
+    eraseBackUpFirst: 'Back up first',
+    eraseContinue: 'Continue',
+    eraseConfirmTitle: 'Erase everything?',
+    eraseConfirmBody: 'This cannot be undone. There is no copy on this phone.',
+    eraseTypeWord: 'Type ERASE to confirm',
+    eraseWord: 'ERASE',
+    eraseAction: 'Erase all data',
+    eraseDone: 'All data erased.',
+    eraseFailed: 'The data could not be erased. Nothing was changed.',
     version: 'Version',
+    build: 'build',
     privacy: 'Privacy',
-    privacyBody: 'No account, no network, no analytics. Data stays in this app.',
+    privacyBody: 'Your records stay on this phone. No account, no analytics, no ads.',
     drugNamesSource:
       'Drug names: RxNorm (U.S. National Library of Medicine, public domain) and Indian brand names (MIT). Scanning runs on this device.',
+    /**
+     * The owner's credit line (P12). The exact text is a contract: capitalisation, the emoji heart
+     * (U+2764 U+FE0F) and the spelling all come from the owner's request, and `strings.test.ts`
+     * asserts them. `denylist-allow` marks this single line as the documented exception to the
+     * real-identifier rule: the pre-commit hook skips staged lines carrying that marker, so the
+     * owner's own name can appear in the credit and nowhere else (ADR-086).
+     */
+    creditLine: 'Made with ❤️ by Ashish Deshpande', // denylist-allow: owner-requested credit (P12)
+    /** What a screen reader says instead of the emoji's name. */
+    creditLineLabel: 'Made with love by Ashish Deshpande',
   },
   units: {
     cm: 'cm',

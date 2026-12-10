@@ -18,6 +18,10 @@ while IFS= read -r f; do
       echo "✖ Blocked: '$f' looks like signing material or a private key."
       fail=1
       ;;
+    *.apk | *.aab | *.ipa)
+      echo "✖ Blocked: '$f' is a built release artifact; artifacts are never committed."
+      fail=1
+      ;;
     *.zip)
       echo "✖ Blocked: '$f' is an archive; backups contain real medical data."
       fail=1
@@ -31,8 +35,11 @@ done <<<"$staged"
 # prints the line number, never the term, so the guard cannot become the leak.
 denylist="private-samples/.denylist"
 if [ -f "$denylist" ]; then
+  # `denylist-allow` is the one documented exception (ADR-086): a staged line carrying that marker
+  # is skipped, so the owner's own name may appear in the About credit and nowhere else.
   added=$(git diff --cached -U0 --text -- . ':(exclude)private-samples' \
-    | grep -E '^\+' | grep -vE '^\+\+\+' || true)
+    | grep -E '^\+' | grep -vE '^\+\+\+' \
+    | grep -vF 'denylist-allow' || true)
   number=0
   while IFS= read -r raw || [ -n "$raw" ]; do
     number=$((number + 1))

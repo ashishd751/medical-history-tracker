@@ -67,7 +67,7 @@ export function createProfileRepository(
         bloodType: person.bloodType,
         medications: sources.medications
           .listCurrent(personId, today)
-          .map((row) => ({ id: row.id, name: row.name })),
+          .map((row) => ({ id: row.id, name: row.name, endOn: row.endOn })),
         bmiPreset,
       });
     },

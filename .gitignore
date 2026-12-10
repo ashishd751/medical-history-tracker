@@ -26,6 +26,10 @@ dist/
 web-build/
 coverage/
 *.tsbuildinfo
+# Release artifacts are built, never committed; they are large and platform-specific.
+*.apk
+*.aab
+*.ipa
 expo-env.d.ts
 
 # --- tooling caches ---

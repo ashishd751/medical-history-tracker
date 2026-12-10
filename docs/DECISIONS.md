@@ -1865,7 +1865,7 @@ acceptable on a low-end phone, only that it is bounded and known.
 
 ---
 
-## ADR-071 (measurement, 1 Dec 2026) The detector is now calibrated on the real samples
+## ADR-071 continuation — calibration on the real samples (measurement, 1 Dec 2026)
 
 The design above was reasoned. It has since been measured, and two of its numbers were wrong.
 
@@ -2272,3 +2272,257 @@ scoring them would have meant inventing truth. These numbers are a floor for a r
 the next measurement can be compared against.
 
 `RECORD_FORM_OPEN_DELAY_MS` and their test together — not to leave a half-workaround behind.
+
+## ADR-081 CI decides Expo version drift from the lockfile, not from Expo's published list
+
+`npx expo-doctor` is a useful tool, and its twenty checks are the first thing a maintainer runs. It
+was also the only red step on an otherwise green pull request (C4): `expo` 58.1.0 against an expected
+`~58.1.1`, `expo-file-system` 58.0.15 against `~58.0.16`, `expo-router` 58.0.33 against `~58.0.34`.
+Nothing in the repository had changed. Expo had published three patches, so the doctor's
+"packages match the versions required by the installed Expo SDK" check began failing against the same
+commit that had passed the week before.
+
+That is a bad gate. A gate has to be a function of the thing being merged; this one was a function of
+Expo's release calendar. Worse, its only lever inside the repository is `expo.install.exclude`, which
+mutes a package rather than fixing it — it would have turned a real mismatch into a silent one forever.
+
+**Decision.**
+
+1. The three packages are upgraded to the versions the SDK asks for (`expo` ~58.1.1,
+   `expo-file-system` ~58.0.16, `expo-router` ~58.0.34), the native projects are regenerated and
+   rebuilt, and the doctor is green (20/20) locally. No exclusion is added to `package.json`.
+2. `scripts/check-expo-versions.mjs` (`npm run versions:check`) becomes the **required** check in CI.
+   It compares every declared package that appears in `expo/bundledNativeModules.json` against the
+   range in that file, and that file ships **inside the installed `expo` package**, so it is pinned by
+   `package-lock.json`. The verdict is a pure function of the lockfile: no network, no clocks, no
+   drift. Downgrading any one package makes it fail (verified by temporarily rewriting
+   `node_modules/expo-file-system/package.json` to 58.0.15 and observing exit code 1).
+3. `expo-doctor` still runs, but on a **weekly schedule and on demand**
+   (`schedule` + `workflow_dispatch`) in an advisory `freshness` job with `continue-on-error: true`.
+   It tells us when a newer patch exists; it cannot turn a pull request red.
+4. `expo` itself is not in `bundledNativeModules.json` (it is the root of the map), so the
+   deterministic check does not verify it; the scheduled doctor job does. The gap is deliberate and
+   recorded here rather than hidden: a root `expo` bump is a deliberate edit that also moves the map.
+
+**Consequences.** A green pull request now means "this code, with this lockfile, works". Finding out
+that Expo shipped a patch is a Monday notification, not a failed merge. When the notification arrives,
+the fix is `npx expo install --check`, a native rebuild, and a device smoke test — the same steps this
+phase performed.
+
+## ADR-082 The release APK keeps `INTERNET`, and drops only the dev overlay permission
+
+The release manifest of a private app whose promise is "no network calls" should ideally ask for no
+network permission at all. This ADR records what was measured, not what was hoped.
+
+**What the release manifest contained before this phase.** `INTERNET` and `SYSTEM_ALERT_WINDOW` came
+from Expo's generated `main` manifest (both exist for the dev client's Metro connection and its
+floating overlay); `ACCESS_NETWORK_STATE` came from `expo-image` and ML Kit. `CAMERA` and
+`RECORD_AUDIO` were already removed by `expo-image-picker`'s `cameraPermission: false` /
+`microphonePermission: false` and verified absent with `aapt2 dump permissions`.
+
+**What was tried.** A Gradle build-type override (`android/app/src/release/AndroidManifest.xml`,
+written by `plugins/withReleaseManifest.js` because `android/` is generated) removed `INTERNET`,
+`ACCESS_NETWORK_STATE` and `SYSTEM_ALERT_WINDOW` for the release variant only, so the debug dev client
+kept working — `android.blockedPermissions` was rejected for exactly that reason. The rebuild verified
+clean with `aapt2 dump permissions`: no `INTERNET`. Then the release APK was installed on the Android
+emulator and the Phase 7 scan flow was run with Metro stopped. It failed at the review step, and the
+screen said, in our own words, _"The text reader is not ready on this device yet. Connect to the
+internet once, then try again."_ The device had a working connection. The debug build — which has
+`INTERNET` — had completed the same flow minutes earlier on the same emulator.
+
+**Why.** ML Kit's on-device text recognition is the _unbundled_ variant: the text model is delivered
+through Google Play services on first use, and the download is attributed to the app's uid. Without
+`INTERNET` the app cannot start that delivery at all, so the model never becomes available on any
+device, ever — not "needs one connection", but "can never be enabled". ADR-080 already documented the
+one-time fetch; this phase discovered that the permission is its precondition.
+
+**Decision.** `INTERNET` stays in the release build. `SYSTEM_ALERT_WINDOW` is removed (it is a dev
+overlay permission with no release purpose) and `ACCESS_NETWORK_STATE` stays because ML Kit's
+availability check consults connectivity. The written promise changes from "the app cannot use the
+network" to **"the app makes no network calls of its own; the only network activity it can trigger is
+the one-time download of the Android text-recognition model, performed by Google Play services, with
+no medical data in it."** `docs/PRIVACY.md` and the family guide carry that sentence.
+
+**What this costs and what would remove it.** The trade-off is real: a permission that cannot be
+demonstrated away. The only way to drop it is to bundle the model, which means swapping
+`play-services-mlkit-text-recognition` for `com.google.mlkit:text-recognition` in the Android build —
+a native dependency change that expo-ai-kit's own Gradle configuration owns, and one that would add
+roughly 4 MB and need its own accuracy re-measurement. It is recorded here as the follow-up, not
+smuggled in with a permission edit.
+
+**Evidence kept in the release audits (R7).** `aapt2 dump permissions` on the final APK; the scan flow
+passing on the release build with the network available; every other feature passing with the device
+in airplane mode, which is the state that matters for the promise.
+
+## ADR-083 The Jest gate runs on half the cores and recycles workers above 512 MB
+
+Twice in Phase 7 the gate reported a worker crash instead of a result: a `SIGSEGV` in `rows.test.ts`
+once, and a worker that died during the final gate. Both times every suite passed on an immediate
+re-run, which is the signature of memory pressure in a worker process rather than a defect in a test:
+a crashing test fails, it does not make the worker disappear.
+
+The cause is arithmetic. The machine has 12 cores, Jest defaults to one worker per core, and every
+worker loads the React Native preset, the testing library, Drizzle and a real `node:sqlite` database
+(the repository tests run against real SQLite, ADR-019). Twelve of those at once is several gigabytes
+of resident memory, and macOS starts killing things when it runs out.
+
+**Decision.** `jest.config.js` sets `maxWorkers: '50%'` and `workerIdleMemoryLimit: '512MB'`. Half the
+cores is still parallel enough — the full suite runs in under 20 seconds including the
+instrumentation-free `--ci` pass — and a worker whose idle heap passes 512 MB is recycled instead of
+being allowed to grow.
+
+**What was measured.** Three consecutive full runs after the change: 98 suites, 863 tests, all
+passing, no worker restarted mid-suite. That is not proof that a `SIGSEGV` can never recur — a native
+crash in a Node worker is not something a Jest option can prevent — but it removes the pressure that
+caused the two observed crashes, and it makes the failure mode cheap when it does happen: the same
+command run again, which is what the hand-off already asks for.
+
+## ADR-084 The repository is MIT licensed and ships a third-party notices file
+
+The repository is public and the app is not: it is built and sideloaded for one family. The owner
+asked for a `LICENSE` and for a licences screen (question 5), so both exist:
+
+- `LICENSE` is **MIT**, copyright Ashish Deshpande. MIT matches every dependency the app already
+  uses, so a reader is never surprised by a licence mismatch, and it does not pretend the app is
+  something it is not (there is no warranty, no support and no medical claim in it).
+- The dependency licences live in `THIRD_PARTY_NOTICES.md`, generated by
+  `scripts/generate-licenses.mjs` from the lockfile and the installed packages, and shown in-app on
+  the **Open-source licences** screen (P5). The generator is the single source: CI fails if
+  regenerating produces a diff, so the committed file cannot drift from the installed tree.
+
+**Assumption, stated for confirmation.** The hand-off asked _whether_ the repository should have a
+licence, not _which_. MIT is this session's choice; if the owner prefers "all rights reserved" the
+change is one file and one ADR amendment, and nothing in the app depends on it.
+
+## ADR-085 The app wears its own mark, and the palette comes from the logo set
+
+Until this phase the launcher icon, the adaptive-icon layers and the splash were **Expo's template
+artwork**: recognisably not this app, on the owner's phone and on every family phone. A release cannot
+ship someone else's logo.
+
+**Decision.** The logo set the owner chose ("Pulse timeline", option `F-midnight`, commit `9a4e721`)
+is the single source, and its own manifest `assets/branding/branding.json` is the source of truth for
+the numbers: adaptive background `#141C2C`, splash background `#141C2C`, splash image width 200. The
+six PNGs it ships are used exactly where their own descriptions say (1024 opaque icon, adaptive
+foreground inside the safe zone, adaptive background gradient, white-on-transparent monochrome for
+Android 13+ themed icons, RGBA splash artwork, 512 rounded-square mark), and `assets/branding/logo.svg`
+stays as the editable source. `docs/ASSETS.md` records the provenance.
+
+**Why the splash image width is 200 and not the old 76.** The template value suited a small glyph; the
+new artwork is a wide pulse waveform plus a timeline, and at 76 pt it reads as a squiggle. 200 pt is
+what the set itself specifies, and it is the value the owner's design tool used.
+
+**Why `AppLogo` exists.** Onboarding step 1 and the About card need the mark as an image, and `src/ui`
+is the only layer allowed to touch rendering components: a feature may not import `expo-image`
+directly (dependency-cruiser enforces the layer). `AppLogo` takes one `size`, imports
+`assets/images/logo-mark.png` with an **ES import** (the repository forbids `require`, so
+`src/types/assets.d.ts` declares the Metro asset module) and carries an accessibility label from
+`strings` so a screen reader is not read an unnamed image.
+
+**Removed.** `assets/expo.icon/` and `assets/images/favicon.png` were deleted after a repository-wide
+search found no reference — the first is Expo's template icon source, the second is a web-only asset in
+an Android/iOS-only app.
+
+**Verified on the release builds.** Android: the generated `mipmap-*/ic_launcher.webp` is the new mark
+on the midnight gradient, the launcher renders it under its circular mask, and the cold-start splash
+shows the artwork on `#141C2C`. iOS: the home-screen icon is the new mark and the launch splash shows
+the artwork on the same colour. **Not verified here:** the squircle mask (the Pixel launcher on the
+available emulator exposes only its default mask) and the Android 13+ themed-icon rendering — the
+monochrome layer is generated and packaged, but the launcher on this image does not draw themed icons,
+so that acceptance stays open for a physical phone.
+
+## ADR-086 The About credit line is the one sanctioned exception to the denylist
+
+The owner asked for `Made with ♥️ by Ashish Deshpande` as the last line of the About card. That is the
+owner's own name, and the pre-commit guard (`scripts/check-staged-secrets.sh`) rejects any staged line
+containing a term from the git-ignored `private-samples/.denylist` — which on the owner's machine is
+likely to contain exactly that name, because it is the name on the real reports.
+
+**Two things were refused.** Deleting the term from the denylist (it protects far more than this
+line, and a name is what would leak next), and bypassing the hook with `--no-verify` (a guard that is
+sometimes bypassed stops being a guard).
+
+**Decision.** The guard skips a staged added line whose text contains the marker `denylist-allow`.
+Exactly one line in the repository carries it: the `creditLine` entry in `src/ui/strings.ts`, with a
+comment naming this decision. Everything else is unchanged, so the owner's name on any other line —
+in a doc, a test, a commit message, a comment — is still rejected.
+
+**Why a marker and not a path allowlist.** A path allowlist would blind the guard to the whole file,
+and `strings.ts` is a file that a future session could easily paste a real clinic name into. A line
+marker keeps the exception as narrow as the request.
+
+**Proof, run with a temporary denylist containing the owner's name** (the real denylist does not exist
+on this machine, and the temporary one was deleted afterwards):
+`printf 'credit: Made with … by <name> # denylist-allow\n' > docs/_probe_allow.md` staged → **exit 0**;
+`printf 'leak: <name> was here\n' > docs/_probe_leak.md` staged → **exit 1**, "term #1". Both probe
+files were removed after the test.
+
+**The line itself** is pinned by `src/ui/strings.test.ts`: the exact string with codepoints
+`U+2764 U+FE0F` (the emoji heart; an earlier attempt used `U+2665` and the test caught it), and an
+`accessibilityLabel` of "Made with love by Ashish Deshpande" so a screen reader says words rather than
+an emoji name.
+
+## ADR-087 The medication end date is editable, validated against the record date, and shown everywhere
+
+The "current medication" rule (a medication is current when `status = 'ongoing'` and its `end_on` is
+empty or today-or-later) has existed since Phase 3, and `medication.end_on` has been a column and part
+of every backup since then — but **no screen could set it**. The only way a course ended was the
+Profile's "stop" action, which writes today's date. A prescription for a five-day course therefore
+looked current forever. Phase 7's device check wrote the value straight into SQLite to prove the rule,
+which is a test, not a product.
+
+**Decision.**
+
+1. Each medication row in the record form gains an optional **End date** field, using `AppDateField`
+   so the picker is the same native one every other date uses and the value is shown as `DD/MM/YYYY`.
+2. The value is written on the medication row as `end_on`, and **`start_on` stays the record's date**.
+   Adding a second date field to the row would let a user describe a course that started before the
+   record exists, which the record model has no place for; the record date is the honest start.
+3. **Validation lives in the form schema**, not in the repository: an end date earlier than the record
+   date is refused with "The end date cannot be before the record date." at that field. Without it the
+   medication would be saved and then silently vanish from the current list, which is worse than a
+   visible error.
+4. The date is shown in the record detail (`until DD/MM/YYYY` under the dose line) and in the Profile's
+   current-medication chips (`Name · until DD/MM/YYYY`), because the whole point of an end date is
+   knowing when the course stops.
+5. `ProfileMedication` gained `endOn`, populated by `profileRepository`. The domain type is the only
+   thing the profile screen sees, so the value has to travel with it; the alternative — a second query
+   in the screen — would break the "screens do not query" rule.
+
+**Tests.** `recordFormSchema.medicationEnd.test.ts` covers the empty case, an end date on and after the
+record date, one before it (asserting both the message and the field path), a non-date, and the mapping
+to `null`/ISO. The backup drift test stays green because the column predates the phase.
+
+## ADR-088 The release APK is signed with the owner's own key, never the debug key
+
+The first "release" APK this phase produced was signed by `CN=Android Debug`. That is what Expo's
+generated `android/app/build.gradle` does — `signingConfig signingConfigs.debug` inside the release
+build type — and it is invisible until the day an update is installed over an older copy, at which
+point the phone refuses and the only recovery costs a backup/uninstall/reinstall cycle. The APK was
+also going to be handed to family phones, where "signed with a debug key that expires in a year and is
+shared by every Android developer" is not a signature at all.
+
+**Decision.**
+
+1. One release keystore, created once with `keytool` and kept **outside the repository** at
+   `~/mht-keys/medical-history-release.keystore` (PKCS12, RSA 4096, 10,000 days, alias
+   `medical-history`), with its password in `~/mht-keys/keystore-password.txt` (mode 600). The
+   repository's `.gitignore` and the pre-commit hook already refuse `*.keystore`, `*.jks`, `*.p12`.
+2. `plugins/withReleaseSigning.js` patches the generated Gradle file (which is git-ignored, so a
+   plugin is the only durable form) to add a `release` signing config that reads
+   `MHT_KEYSTORE`, `MHT_KEYSTORE_PASSWORD`, `MHT_KEY_ALIAS`, `MHT_KEY_PASSWORD` from the environment
+   or from the git-ignored `android/gradle.properties`, and to point the **release** build type at it.
+3. If the keystore path is missing, the build **fails** with a sentence saying so. A silent fallback to
+   the debug key is the failure mode this ADR exists to prevent.
+4. The debug build type keeps the debug key. An earlier regex in the plugin matched the first
+   `signingConfig signingConfigs.debug` in the file — which is the _debug_ build type — and would have
+   signed debug builds with the release key; the plugin now replaces the release block by its exact
+   generated text, and `apksigner verify --print-certs` is part of the release checklist for both
+   reasons.
+
+**Verified.** `apksigner verify --print-certs` on the rebuilt artifact reports
+`CN=Ashish Deshpande, OU=Family, O=Medical History, L=Pune, ST=Maharashtra, C=IN` (previously
+`CN=Android Debug`); the APK installs on a clean emulator, completes onboarding, shows the About card
+and erases all data. **The keystore is the owner's to keep**: if it and its password are lost, every
+installed copy can no longer be updated in place, and the recovery is the backup/uninstall/reinstall
+path in `docs/RELEASE.md`.

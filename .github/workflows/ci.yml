@@ -4,6 +4,12 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Expo's own published version list changes without us touching the repository, so
+  # `expo-doctor` runs on a schedule instead of on every pull request (ADR-081). A pull
+  # request must never fail because Expo shipped a patch.
+  schedule:
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -22,8 +28,10 @@ jobs:
 
       - run: npm ci
 
-      - name: Expo Doctor
-        run: npx expo-doctor
+      # Deterministic: compares installed packages with expo/bundledNativeModules.json, which ships
+      # inside the installed `expo` package, so the verdict is a function of the lockfile only.
+      - name: Expo SDK version match
+        run: npm run versions:check
 
       - name: Typecheck
         run: npm run typecheck
@@ -36,3 +44,21 @@ jobs:
 
       - name: Test
         run: npm test -- --ci --coverage
+
+  # Advisory, never blocking: tells us when a newer Expo patch or SDK requirement exists.
+  freshness:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Expo Doctor (against Expo's published list)
+        run: npx expo-doctor

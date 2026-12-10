@@ -276,7 +276,7 @@ describe('buildExportFacts', () => {
     weightKg: 70,
     bloodPressure: { systolic: 120, diastolic: 80, measuredOn: '2026-11-01' },
     bloodType: 'O+',
-    medications: [{ id: 'm1', name: 'Syntheticstatin' }],
+    medications: [{ id: 'm1', name: 'Syntheticstatin', endOn: null }],
     bmiPreset: 'asian',
   });
 
@@ -349,9 +349,9 @@ describe('buildExportFacts', () => {
       bloodPressure: null,
       bloodType: 'O+',
       medications: [
-        { id: 'm2', name: 'Syntheticstatin' },
-        { id: 'm1', name: 'Syntheticstatin' },
-        { id: 'm3', name: 'Syntheticbetalol' },
+        { id: 'm2', name: 'Syntheticstatin', endOn: null },
+        { id: 'm1', name: 'Syntheticstatin', endOn: null },
+        { id: 'm3', name: 'Syntheticbetalol', endOn: null },
       ],
       bmiPreset: 'who',
     });

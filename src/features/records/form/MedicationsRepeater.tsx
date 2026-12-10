@@ -1,7 +1,16 @@
-import { type Control, Controller, useFieldArray } from 'react-hook-form';
+import { type Control, Controller, useFieldArray, useFormState } from 'react-hook-form';
 import { StyleSheet, View } from 'react-native';
 
-import { AppButton, AppCard, AppChip, AppField, AppText, spacing, strings } from '@/ui';
+import {
+  AppButton,
+  AppCard,
+  AppChip,
+  AppDateField,
+  AppField,
+  AppText,
+  spacing,
+  strings,
+} from '@/ui';
 
 import type { RecordFormValues } from '../recordFormSchema';
 
@@ -25,6 +34,7 @@ export function MedicationsRepeater({
   onPickName,
 }: MedicationsRepeaterProps) {
   const { fields, append, remove } = useFieldArray({ control, name: 'medications' });
+  const { errors } = useFormState({ control });
 
   const edited = (index: number, change: (value: string) => void) => (value: string) => {
     change(value);
@@ -136,6 +146,27 @@ export function MedicationsRepeater({
               />
             )}
           />
+          {/* Optional end date (P7): the day the course stops, DD/MM/YYYY like every other date. */}
+          <Controller
+            control={control}
+            name={`medications.${index}.endOn`}
+            render={({ field: input }) => (
+              <AppDateField
+                label={strings.recordForm.endDate}
+                value={input.value}
+                onChange={(isoDate) => {
+                  input.onChange(isoDate);
+                  onRowEdited?.(index);
+                }}
+                testID={`medication-end-${index}`}
+              />
+            )}
+          />
+          {errors.medications?.[index]?.endOn?.message ? (
+            <AppText variant="caption" color="danger">
+              {errors.medications[index]?.endOn?.message}
+            </AppText>
+          ) : null}
           <AppButton
             label={strings.common.remove}
             variant="quiet"
@@ -148,7 +179,7 @@ export function MedicationsRepeater({
       <AppButton
         label={strings.recordForm.addMedication}
         variant="secondary"
-        onPress={() => append({ name: '', dose: '', frequency: '', duration: '' })}
+        onPress={() => append({ name: '', dose: '', frequency: '', duration: '', endOn: '' })}
         testID="add-medication"
       />
     </View>

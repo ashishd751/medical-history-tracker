@@ -167,14 +167,14 @@ describe('computeProfileDiff', () => {
   it('reports added and removed medication by name', () => {
     const before = snapshot({
       medications: [
-        { id: 'm1', name: 'Synthetic Amoxicillin' },
-        { id: 'm2', name: 'Synthetic Cetirizine' },
+        { id: 'm1', name: 'Synthetic Amoxicillin', endOn: null },
+        { id: 'm2', name: 'Synthetic Cetirizine', endOn: null },
       ],
     });
     const after = snapshot({
       medications: [
-        { id: 'm1', name: 'Synthetic Amoxicillin' },
-        { id: 'm3', name: 'Synthetic Metformin' },
+        { id: 'm1', name: 'Synthetic Amoxicillin', endOn: null },
+        { id: 'm3', name: 'Synthetic Metformin', endOn: null },
       ],
     });
 
@@ -190,8 +190,12 @@ describe('computeProfileDiff', () => {
   it('reports nothing when the same medication keeps its name under a new row id', () => {
     // A record edit deletes and re-inserts its medications, so the id changes while the name
     // does not. The profile shows names, and it must not claim a change.
-    const before = snapshot({ medications: [{ id: 'm1', name: 'Synthetic Amoxicillin' }] });
-    const after = snapshot({ medications: [{ id: 'm9', name: 'Synthetic Amoxicillin' }] });
+    const before = snapshot({
+      medications: [{ id: 'm1', name: 'Synthetic Amoxicillin', endOn: null }],
+    });
+    const after = snapshot({
+      medications: [{ id: 'm9', name: 'Synthetic Amoxicillin', endOn: null }],
+    });
 
     expect(computeProfileDiff(before, after)).toEqual([]);
   });

@@ -95,6 +95,8 @@ export function prefillFromExtraction(
       dose: medication.dose ?? medication.strength ?? '',
       frequency: medication.frequency?.value ?? '',
       duration: durationText(medication.durationDays),
+      // The scan never reports an end date; the user sets it in the form (P7).
+      endOn: '',
       source: 'ocr',
       // The row keeps the key its chips are filed under, so deleting a neighbour cannot move them
       // onto the wrong row (ADR-066).
